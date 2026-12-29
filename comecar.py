@@ -80,9 +80,18 @@ async def preparar_bot(cliente):
         abrir(f"{PORTAL}/{app.id}/bot")
         input("   Ligou? Dá Enter. ")
         app = await cliente.application_info()
-    if cliente.user.avatar is None:
-        with contextlib.suppress(discord.HTTPException):  # é só a foto: se não der, segue
-            await cliente.user.edit(avatar=(PASTA / "imagens" / "icone.png").read_bytes())
+    # Foto, capa e descrição do bot. É só enfeite: se o Discord recusar, segue.
+    perfil = await cliente.fetch_user(cliente.user.id)
+    novo = {}
+    if perfil.avatar is None:
+        novo["avatar"] = (PASTA / "imagens" / "icone.png").read_bytes()
+    if perfil.banner is None:
+        novo["banner"] = (PASTA / "imagens" / "perfil.png").read_bytes()
+    with contextlib.suppress(discord.HTTPException):
+        if novo:
+            await cliente.user.edit(**novo)
+        if not app.description:
+            await app.edit(description="O olho do Onryu Brasil. Recebe novato, cuida das fichas e faz a carteirinha.")
 
 
 # ---------------------------------------------------------------- 2. o servidor
@@ -127,10 +136,11 @@ async def canais_de_fabrica(servidor):
 async def montar_servidor(cliente, servidor):
     fabrica = await canais_de_fabrica(servidor)
     plano = await montar.fazer_plano(cliente, servidor, ignorar=fabrica)
-    if not montar.quanto_falta(plano):
-        print(f"\n{servidor.name} já tá montado.")
+    if not montar.tem_novidade(plano):
+        print(f"\n{servidor.name} já tá montado e com o visual em dia.")
         return
-    print("\n3. A montagem")
+    montagem = montar.falta_criar(plano)
+    print("\n3. A montagem" if montagem else "\nTem novidade pro servidor")
     montar.mostrar_plano(servidor, plano)
     if fabrica:
         print("- apaga os canais que o Discord criou sozinho: " + ", ".join(c.name for c in fabrica))
@@ -141,20 +151,28 @@ async def montar_servidor(cliente, servidor):
         except Parar as erro:
             print("\n   " + str(erro).splitlines()[0])
             abrir(montar.link_do_convite(cliente))
-            input("   Autoriza de novo com tudo marcado e dá Enter. ")
+            print("   Escolhe o mesmo servidor e autoriza com tudo marcado. Se não mudar nada, liga essa\n"
+                  "   permissão no cargo do bot, em Configurações do servidor > Cargos.")
+            input("   Pronto? Dá Enter. ")
             servidor = await cliente.fetch_guild(servidor.id)
-    if input(f"\nDigita SIM pra montar em {servidor.name}: ").strip().upper() != "SIM":
-        raise Parar("Nada mudou no servidor. Abre de novo quando quiser.")
+    if input(f"\nDigita SIM pra aplicar em {servidor.name}: ").strip().upper() != "SIM":
+        if montagem:
+            raise Parar("Nada mudou no servidor. Abre de novo quando quiser.")
+        print("Beleza, o servidor fica como tá.")
+        return
     for canal in fabrica:
         await canal.delete(reason=montar.MOTIVO)
     await montar.aplicar(cliente, servidor, plano, trocar_icone=servidor.icon is None)
-    print("\nServidor montado. Quem já é do clã precisa do cargo Lutador, "
-          "senão não vê #ação, #caixa e os trios.")
+    if montagem:
+        print("\nServidor montado. Quem já é do clã precisa do cargo Lutador, "
+              "senão não vê #ação, #caixa e os trios.")
+    else:
+        print("\nPronto, visual aplicado.")
 
 
 async def guiar():
     token = await conseguir_token()
-    async with discord.Client(intents=discord.Intents.none()) as cliente:
+    async with discord.Client(intents=discord.Intents.none(), max_ratelimit_timeout=60) as cliente:
         await cliente.login(token)
         await preparar_bot(cliente)
         servidor = await achar_servidor(cliente)

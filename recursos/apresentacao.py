@@ -18,7 +18,9 @@ import discord
 from discord import ui
 from discord.ext import commands
 
-from montar import chave
+import visual
+from estrutura import CANAIS
+from montar import chave, texto_do_canal
 from recursos.carteirinha import desenhar, limpar
 
 CANAL = "apresentação"
@@ -27,15 +29,7 @@ CARGO_DE_ENTRADA = "Recruta"
 CARGO_DE_MEMBRO = "Lutador"
 LIDERANCA = ("Oficial", "Líder")
 
-AMARELO = 0xFFC20E
-VERDE = 0x008C3E
-
-PAINEL = (
-    "**Chegou agora?** Clica no botão e preenche a ficha. O nick que você puser vira teu "
-    "apelido aqui. Depois você se apresenta em call e vira Lutador.\n"
-    "-# Se o botão não responder, o bot está desligado: escreve aqui teu nick, "
-    "quem te chamou e teu horário."
-)
+AMARELO, VERDE = visual.AMARELO, visual.VERDE
 
 log = logging.getLogger("onryu")
 
@@ -57,9 +51,16 @@ def e_membro(membro):
     return chave(CARGO_DE_MEMBRO) in cargos_de(membro) or e_lideranca(membro)
 
 
+def botoes(componentes):
+    """Os custom_id de todos os botões, mesmo dentro de caixa."""
+    for item in componentes:
+        if getattr(item, "custom_id", None):
+            yield item.custom_id
+        yield from botoes(getattr(item, "children", []))
+
+
 def tem_botao(mensagem, custom_id):
-    return any(getattr(botao, "custom_id", None) == custom_id
-               for linha in mensagem.components for botao in getattr(linha, "children", []))
+    return custom_id in botoes(mensagem.components)
 
 
 async def ficha_de(membro, canal):
@@ -190,12 +191,12 @@ class Ficha(ui.Modal, title="Ficha do novato"):
 
 
 # ---------------------------------------------------------------- botões
-class Painel(ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
+class BotaoDaFicha(ui.Button):
+    def __init__(self, emoji=None):
+        super().__init__(label="Preencher ficha", style=discord.ButtonStyle.success,
+                         custom_id=visual.BOTAO_DA_FICHA, emoji=emoji)
 
-    @ui.button(label="Preencher ficha", style=discord.ButtonStyle.success, custom_id="onryu:ficha")
-    async def abrir(self, interacao, _):
+    async def callback(self, interacao):
         await interacao.response.send_modal(Ficha(convite=interacao.message))
 
 
@@ -270,7 +271,7 @@ class Apresentacao(commands.Cog):
 
     async def cog_load(self):
         # Religa os botões das mensagens antigas quando o bot reinicia.
-        self.bot.add_view(Painel())
+        self.bot.add_view(ui.View(timeout=None).add_item(BotaoDaFicha()))
         self.bot.add_dynamic_items(Liberar)
 
     @commands.Cog.listener()
@@ -285,18 +286,18 @@ class Apresentacao(commands.Cog):
             await self.garantir_painel(servidor)
 
     async def garantir_painel(self, servidor):
-        """Deixa um botão de ficha fixado, usando o modelo que o montar.py fixou se ele existir."""
+        """O onryu.bat já deixa a página com o botão fixada. Se alguém apagou, manda outra."""
         canal = achar(servidor.text_channels, CANAL)
         if canal is None:
-            print(f"Não achei o #{CANAL} em {servidor.name}. Roda o montar.py antes.")
+            print(f"Não achei o #{CANAL} em {servidor.name}. Abre o onryu.bat pra montar o servidor.")
             return
         async for mensagem in canal.pins():
-            if mensagem.author.id != self.bot.user.id:
-                continue
-            if mensagem.content != PAINEL or not tem_botao(mensagem, "onryu:ficha"):
-                await mensagem.edit(content=PAINEL, view=Painel())
-            return
-        mensagem = await canal.send(PAINEL, view=Painel())
+            if mensagem.author.id == self.bot.user.id and tem_botao(mensagem, visual.BOTAO_DA_FICHA):
+                return
+        pagina = next(c for c in CANAIS if c["nome"] == CANAL)
+        mensagem = await canal.send(
+            view=visual.montar_pagina(pagina, texto_do_canal(pagina, {}), {}, "", botao=BotaoDaFicha()),
+            files=[discord.File(a) for a in visual.arquivos_da_pagina(pagina)])
         await mensagem.pin()
 
     @commands.Cog.listener()
@@ -308,8 +309,8 @@ class Apresentacao(commands.Cog):
             await membro.add_roles(recruta, reason="Entrou no servidor")
         canal = achar(membro.guild.text_channels, CANAL)
         if canal:
-            await canal.send(f"Chegou gente: {membro.mention}. Preenche a ficha pra galera te conhecer.",
-                             view=Painel())
+            emoji = discord.utils.get(membro.guild.emojis, name="onryu_pessoa")
+            await canal.send(view=visual.boas_vindas(membro, BotaoDaFicha(emoji)))
 
 
 async def setup(bot):

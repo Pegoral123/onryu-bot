@@ -24,8 +24,9 @@ class BotDoCla(commands.Bot):
         super().__init__(
             command_prefix=commands.when_mentioned,
             help_command=None,
-            intents=discord.Intents(guilds=True, members=True),
+            intents=discord.Intents(guilds=True, members=True, expressions=True),
             allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True),
+            activity=discord.CustomActivity(name="De olho em quem entra"),
         )
 
     async def setup_hook(self):

@@ -1,7 +1,10 @@
-"""O servidor inteiro descrito em dados. Quer mudar cargo, canal ou limite? É aqui.
+"""O servidor inteiro descrito em dados. Quer mudar cargo, cor, canal, ícone ou limite? É aqui.
 
 Quem vê e quem escreve usa a hierarquia: "Lutador" quer dizer Lutador, Oficial e Líder.
 "todos" inclui quem ainda não tem cargo nenhum.
+
+O "icone" vai na frente do nome no Discord: "ação" aparece como "🎯・ação". Pra achar o canal
+o bot ignora o enfeite. "faixa" e "texto" são a página de abertura do canal (ver visual.py).
 """
 
 HIERARQUIA = ["Líder", "Oficial", "Lutador", "Recruta"]
@@ -10,7 +13,7 @@ HIERARQUIA = ["Líder", "Oficial", "Lutador", "Recruta"]
 CARGOS = [
     {
         "nome": "Líder",
-        "cor": 0xFFC61A,
+        "cor": 0xFFC20E,
         "separado": True,
         "permissoes": [
             "manage_guild", "manage_channels", "manage_roles",
@@ -28,44 +31,50 @@ CARGOS = [
             "mute_members", "move_members",
         ],
     },
-    {"nome": "Lutador", "separado": True},
-    {"nome": "Recruta", "cor": 0x95A0A6, "separado": True},
-    {"nome": "Trio 1", "mencionavel": True},
-    {"nome": "Trio 2", "mencionavel": True},
-    {"nome": "Trio 3", "mencionavel": True},
+    {"nome": "Lutador", "cor": 0x7C97FF, "separado": True},
+    {"nome": "Recruta", "cor": 0xBAAF95, "separado": True},
+    {"nome": "Trio 1", "cor": 0xFFC20E, "mencionavel": True},
+    {"nome": "Trio 2", "cor": 0x2EB867, "mencionavel": True},
+    {"nome": "Trio 3", "cor": 0x7C97FF, "mencionavel": True},
 ]
 
 CANAIS = [
     # --- Começo
-    {"bloco": "Começo", "nome": "regras", "ve": "todos", "escreve": "Líder",
+    {"bloco": "Começo", "nome": "regras", "icone": "📜", "ve": "todos", "escreve": "Líder",
      "topico": "Entrou no clã, fechou com isso aqui.",
-     "imagem": "capa.png", "texto": "regras.md"},
-    {"bloco": "Começo", "nome": "avisos", "ve": "todos", "escreve": "Oficial",
-     "topico": "Reunião, wipe e disputa marcada.", "marca_todos": True},
-    {"bloco": "Começo", "nome": "apresentação", "ve": "todos", "escreve": "todos",
+     "faixa": "regras.gif", "texto": "regras.md",
+     "selos": ["casa", "escudo", "grana", "fala", "mira", "trio", "pessoa", "agenda"]},  # um por regra
+    {"bloco": "Começo", "nome": "avisos", "icone": "📢", "ve": "todos", "escreve": "Oficial",
+     "topico": "Reunião, wipe e disputa marcada.", "marca_todos": True,
+     "faixa": "avisos.gif", "texto": "avisos.md"},
+    {"bloco": "Começo", "nome": "apresentação", "icone": "🪪", "ve": "todos", "escreve": "todos",
      "topico": "Novato preenche a ficha aqui antes da call.",
-     "texto": "ficha.md", "fixar": True},
+     "faixa": "apresentacao.gif", "texto": "ficha.md", "ficha": True, "fixar": True},
 
     # --- Clã
-    {"bloco": "Clã", "nome": "geral", "ve": "todos", "escreve": "todos",
-     "topico": "Conversa do dia."},
-    {"bloco": "Clã", "nome": "ação", "ve": "Lutador", "escreve": "Lutador",
-     "topico": "Venda, banco e disputa: quem coleta, quem defende, que horas."},
-    {"bloco": "Clã", "nome": "caixa", "ve": "Lutador", "escreve": "Lutador",
+    {"bloco": "Clã", "nome": "geral", "icone": "💬", "ve": "todos", "escreve": "todos",
+     "topico": "Conversa do dia.",
+     "faixa": "geral.gif", "texto": "geral.md"},
+    {"bloco": "Clã", "nome": "ação", "icone": "🎯", "ve": "Lutador", "escreve": "Lutador",
+     "topico": "Venda, banco e disputa: quem coleta, quem defende, que horas.",
+     "faixa": "acao.gif", "texto": "acao.md", "fixar": True},
+    {"bloco": "Clã", "nome": "caixa", "icone": "💰", "ve": "Lutador", "escreve": "Lutador",
      "topico": "Um acerto por mensagem, com print. 20% do clã, 80% de quem participou.",
-     "texto": "caixa.md", "fixar": True},
-    {"bloco": "Clã", "nome": "clipes", "ve": "todos", "escreve": "todos",
-     "topico": "Jogada boa e vergonha alheia."},
+     "faixa": "caixa.gif", "texto": "caixa.md", "fixar": True},
+    {"bloco": "Clã", "nome": "clipes", "icone": "🎬", "ve": "todos", "escreve": "todos",
+     "topico": "Jogada boa e vergonha alheia.",
+     "faixa": "clipes.gif", "texto": "clipes.md"},
 
-    # --- Voz
-    {"bloco": "Voz", "nome": "Resenha", "voz": True, "ve": "todos"},
-    {"bloco": "Voz", "nome": "Reunião", "voz": True, "ve": "todos"},
-    {"bloco": "Voz", "nome": "Trio 1", "voz": True, "ve": "Lutador", "limite": 3},
-    {"bloco": "Voz", "nome": "Trio 2", "voz": True, "ve": "Lutador", "limite": 3},
-    {"bloco": "Voz", "nome": "Trio 3", "voz": True, "ve": "Lutador", "limite": 3},
-    {"bloco": "Voz", "nome": "Guerra", "voz": True, "ve": "Lutador", "limite": 12},
+    # --- Voz (os trios têm a mesma cor no canal e no cargo)
+    {"bloco": "Voz", "nome": "Resenha", "icone": "🎧", "voz": True, "ve": "todos"},
+    {"bloco": "Voz", "nome": "Reunião", "icone": "📋", "voz": True, "ve": "todos"},
+    {"bloco": "Voz", "nome": "Trio 1", "icone": "🟡", "voz": True, "ve": "Lutador", "limite": 3},
+    {"bloco": "Voz", "nome": "Trio 2", "icone": "🟢", "voz": True, "ve": "Lutador", "limite": 3},
+    {"bloco": "Voz", "nome": "Trio 3", "icone": "🔵", "voz": True, "ve": "Lutador", "limite": 3},
+    {"bloco": "Voz", "nome": "Guerra", "icone": "⚔️", "voz": True, "ve": "Lutador", "limite": 12},
 
     # --- Liderança
-    {"bloco": "Liderança", "nome": "liderança", "ve": "Oficial", "escreve": "Oficial",
-     "topico": "Avisos dados, indicação de novato e treta em aberto."},
+    {"bloco": "Liderança", "nome": "liderança", "icone": "👑", "ve": "Oficial", "escreve": "Oficial",
+     "topico": "Avisos dados, indicação de novato e treta em aberto.",
+     "faixa": "lideranca.gif", "texto": "lideranca.md", "fixar": True},
 ]

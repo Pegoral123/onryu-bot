@@ -6,7 +6,9 @@
     python montar.py aplicar --icone  faz o mesmo e troca o ícone do servidor
     python montar.py desfazer         apaga só o que este script criou
 
-Nunca apaga, renomeia ou move nada que já existia no servidor.
+Também cuida do visual: ícone no nome, cor dos cargos, emojis e a página de abertura dos canais.
+Só mexe no que ele mesmo criou, e só quando mudou algo no estrutura.py, em textos/ ou em imagens/.
+Se você trocar um nome ou uma cor pelo Discord, ele não desfaz.
 """
 import argparse
 import asyncio
@@ -22,6 +24,7 @@ import aiohttp
 import discord
 from dotenv import load_dotenv
 
+import visual
 from estrutura import CANAIS, CARGOS, HIERARQUIA
 
 PASTA = Path(__file__).parent
@@ -34,8 +37,11 @@ PERMISSOES_DO_BOT = {
     "view_channel", "send_messages", "read_message_history", "attach_files",
     "embed_links", "connect", "create_public_threads", "create_private_threads",
     "manage_channels", "manage_roles", "manage_guild", "pin_messages",
-    "mention_everyone", "manage_nicknames",
+    "mention_everyone", "manage_nicknames", "create_expressions",
 }.union(*(cargo.get("permissoes", []) for cargo in CARGOS))
+
+
+EM_PORTUGUES = {"create_expressions": "Criar expressões (os emojis do clã)", "manage_nicknames": "Gerenciar apelidos"}
 
 
 class Parar(Exception):
@@ -47,6 +53,14 @@ def chave(nome):
     """'💬・Ação' e 'acao' viram a mesma chave, pra não duplicar canal."""
     sem_acento = unicodedata.normalize("NFKD", nome.lower())
     return "".join(c for c in sem_acento if c.isalnum())
+
+
+def nome_no_discord(canal):
+    return f"{canal['icone']}・{canal['nome']}" if canal.get("icone") else canal["nome"]
+
+
+def nome_do_bloco(bloco):
+    return f"◢ {bloco.upper()}"
 
 
 def permissoes(nomes):
@@ -88,27 +102,47 @@ def sobrescritas(canal, cargos, todos, bot):
     return {alvo: discord.PermissionOverwrite(**p) for alvo, p in regras.items() if p}
 
 
+def nivel(canal):
+    """0 é só o Líder; quanto maior, mais gente vê."""
+    return len(HIERARQUIA) if canal["ve"] == "todos" else HIERARQUIA.index(canal["ve"])
+
+
 def texto_do_canal(canal, ids):
-    """Lê o texto e troca #caixa, #avisos etc. pelo link do canal de verdade."""
+    """Lê o texto e troca #avisos pelo link do canal de verdade.
+
+    Se quem lê pode não enxergar o outro canal, fica o nome escrito: o link apareceria como "sem acesso".
+    """
     texto = (PASTA / "textos" / canal["texto"]).read_text(encoding="utf-8").strip()
-    for nome, canal_id in ids.items():
-        texto = re.sub(rf"(?<![\w#])#{re.escape(nome)}(?!\w)", f"<#{canal_id}>", texto)
-    if len(texto) > 2000:
-        raise Parar(f"textos/{canal['texto']} tem {len(texto)} caracteres; o Discord aceita 2000.")
+    for outro in CANAIS:
+        if outro["nome"] in ids and nivel(outro) >= nivel(canal):
+            texto = re.sub(rf"(?<![\w#])#{re.escape(outro['nome'])}(?!\w)", f"<#{ids[outro['nome']]}>", texto)
+    if len(texto) > 3900:
+        raise Parar(f"textos/{canal['texto']} tem {len(texto)} caracteres; cabe até 3900.")
     return texto
 
 
 # ---------------------------------------------------------------- registro
 def ler_registro():
+    registro = {"servidor": None, "canais": [], "cargos": [], "feito": {}}
     if REGISTRO.exists():
-        return json.loads(REGISTRO.read_text(encoding="utf-8"))
-    return {"servidor": None, "canais": [], "cargos": []}
+        registro.update(json.loads(REGISTRO.read_text(encoding="utf-8")))
+    return registro
+
+
+def salvar(registro):
+    REGISTRO.write_text(json.dumps(registro, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def anotar(registro, tipo, item):
     """Salva a cada criação: se cair no meio, o desfazer ainda funciona."""
     registro[tipo].append({"id": item.id, "nome": item.name})
-    REGISTRO.write_text(json.dumps(registro, ensure_ascii=False, indent=2), encoding="utf-8")
+    salvar(registro)
+
+
+def marcar(registro, nome, valor):
+    """Guarda o que já foi aplicado, pra não refazer nem brigar com quem mudou pelo Discord."""
+    registro["feito"][nome] = valor
+    salvar(registro)
 
 
 # ---------------------------------------------------------------- servidor
@@ -136,63 +170,84 @@ async def conferir_permissoes(cliente, servidor):
     eu = await servidor.fetch_member(cliente.user.id)
     faltam = [p for p in sorted(PERMISSOES_DO_BOT) if not getattr(eu.guild_permissions, p)]
     if faltam:
-        raise Parar("Falta permissão pro bot: " + ", ".join(faltam)
+        raise Parar("Falta permissão pro bot: " + ", ".join(EM_PORTUGUES.get(p, p) for p in faltam)
                     + ".\nAbre de novo o link do 'python montar.py convite' e autoriza tudo.")
-
-
-async def mandadas_pelo_bot(cliente, canal):
-    return [m async for m in canal.history(limit=20) if m.author.id == cliente.user.id]
 
 
 async def fazer_plano(cliente, servidor, ignorar=()):
     """Compara o estrutura.py com o que já existe."""
     existentes = [c for c in await servidor.fetch_channels() if c not in ignorar]
-    cargos = {chave(r.name): r for r in servidor.roles if not r.managed}
-    blocos = {chave(c.name): c for c in existentes if isinstance(c, discord.CategoryChannel)}
-    textos = {chave(c.name): c for c in existentes if isinstance(c, discord.TextChannel)}
-    vozes = {chave(c.name): c for c in existentes if isinstance(c, discord.VoiceChannel)}
+    registro = ler_registro()
+    criados = {x["id"]: chave(x["nome"]) for x in registro["canais"] + registro["cargos"]}
+
+    def por_nome(itens):
+        """O que o script criou é achado mesmo que tenham trocado o nome pelo Discord."""
+        return {chave(x.name): x for x in itens} | {criados[x.id]: x for x in itens if x.id in criados}
+
+    cargos = por_nome([r for r in servidor.roles if not r.managed])
+    blocos = por_nome([c for c in existentes if isinstance(c, discord.CategoryChannel)])
+    textos = por_nome([c for c in existentes if isinstance(c, discord.TextChannel)])
+    vozes = por_nome([c for c in existentes if isinstance(c, discord.VoiceChannel)])
     plano = {
         "cargos": [(c, cargos.get(chave(c["nome"]))) for c in CARGOS],
         "blocos": [(b, blocos.get(chave(b))) for b in dict.fromkeys(c["bloco"] for c in CANAIS)],
         "canais": [(c, (vozes if c.get("voz") else textos).get(chave(c["nome"]))) for c in CANAIS],
     }
-    # Texto só vai em canal que este script criou, e só se ainda não foi.
-    nossos = {c["id"] for c in ler_registro()["canais"]}
-    plano["textos"] = []
-    for canal, existe in plano["canais"]:
-        if not canal.get("texto") or (existe and existe.id not in nossos):
-            continue
-        mandadas = await mandadas_pelo_bot(cliente, existe) if existe else []
-        if not any(m.content for m in mandadas):
-            plano["textos"].append((canal, not mandadas))
+    # O visual só mexe no que este script criou, e só no que mudou desde a última vez.
+    feito, nossos = registro["feito"], criados
+    nomes = ([(existe, nome_do_bloco(b)) for b, existe in plano["blocos"]]
+             + [(existe, nome_no_discord(c)) for c, existe in plano["canais"]])
+    plano["nomes"] = [(x, nome) for x, nome in nomes
+                      if x and x.id in nossos and feito.get(f"nome:{x.id}") != nome]
+    plano["cores"] = [(x, c["cor"]) for c, x in plano["cargos"]
+                      if x and x.id in nossos and c.get("cor") and feito.get(f"cor:{x.id}") != c["cor"]]
+    ja_tem = {e.name for e in await servidor.fetch_emojis()}
+    plano["emojis"] = [a for a in sorted((PASTA / "imagens" / "emojis").glob("*.png"))
+                       if a.stem not in ja_tem and f"emoji:{a.stem}" not in feito]
+    plano["paginas"] = [c for c, existe in plano["canais"]
+                        if c.get("faixa") and (not existe or existe.id in nossos)
+                        and feito.get(f"pagina:{c['nome']}", {}).get("versao") != visual.versao(c)]
     usados = {c.id for _, c in plano["blocos"] + plano["canais"] if c}
     plano["outros"] = [c for c in existentes if c.id not in usados]
     return plano
 
 
-def quanto_falta(plano):
-    novos = [x for grupo in ("cargos", "blocos", "canais") for x, existe in plano[grupo] if not existe]
-    return len(novos) + len(plano["textos"])
+def falta_criar(plano):
+    return any(not existe for grupo in ("cargos", "blocos", "canais") for _, existe in plano[grupo])
+
+
+def tem_novidade(plano):
+    return falta_criar(plano) or any(plano[x] for x in ("nomes", "cores", "emojis", "paginas"))
 
 
 def mostrar_plano(servidor, plano):
-    print(f"\nServidor: {servidor.name}\n")
-    print("Cargos")
-    for cargo, existe in plano["cargos"]:
-        print(f"  {'=' if existe else '+'} {cargo['nome']}")
-    for bloco, existe in plano["blocos"]:
-        print(f"\n{'=' if existe else '+'} {bloco}")
-        for canal, achado in plano["canais"]:
-            if canal["bloco"] != bloco:
-                continue
-            nome = canal["nome"] if canal.get("voz") else "#" + canal["nome"]
-            limite = f" (até {canal['limite']})" if canal.get("limite") else ""
-            print(f"  {'=' if achado else '+'} {nome}{limite}")
-    if plano["textos"]:
-        print("\n+ texto em " + ", ".join("#" + c["nome"] for c, _ in plano["textos"]))
-    print("\n+ vai criar    = já existe, fica como está")
+    print(f"\nServidor: {servidor.name}")
+    if falta_criar(plano):
+        print("\nCargos")
+        for cargo, existe in plano["cargos"]:
+            print(f"  {'=' if existe else '+'} {cargo['nome']}")
+        for bloco, existe in plano["blocos"]:
+            print(f"\n{'=' if existe else '+'} {bloco}")
+            for canal, achado in plano["canais"]:
+                if canal["bloco"] != bloco:
+                    continue
+                nome = canal["nome"] if canal.get("voz") else "#" + canal["nome"]
+                limite = f" (até {canal['limite']})" if canal.get("limite") else ""
+                print(f"  {'=' if achado else '+'} {nome}{limite}")
+        print("\n+ vai criar    = já existe, fica como está")
+    visuais = [
+        (plano["nomes"], "ícone no nome de {} canais e blocos"),
+        (plano["cores"], "cor em {} cargos"),
+        (plano["emojis"], "{} emojis do clã"),
+        (plano["paginas"], "página de abertura em " + ", ".join("#" + c["nome"] for c in plano["paginas"])),
+    ]
+    if any(itens for itens, _ in visuais):
+        print("\nVisual")
+        for itens, frase in visuais:
+            if itens:
+                print("  * " + frase.format(len(itens)))
     if plano["outros"]:
-        print("Fora do plano, não mexo: " + ", ".join(c.name for c in plano["outros"]))
+        print("\nFora do plano, não mexo: " + ", ".join(c.name for c in plano["outros"]))
 
 
 async def aplicar(cliente, servidor, plano, trocar_icone):
@@ -210,14 +265,16 @@ async def aplicar(cliente, servidor, plano, trocar_icone):
                 hoist=cargo.get("separado", False), mentionable=cargo.get("mencionavel", False),
                 reason=MOTIVO)
             anotar(registro, "cargos", existe)
+            marcar(registro, f"cor:{existe.id}", cargo.get("cor", 0))
             print(f"  cargo {cargo['nome']}")
         cargos[cargo["nome"]] = existe
 
     blocos = {}
     for bloco, existe in plano["blocos"]:
         if not existe:
-            existe = await servidor.create_category(bloco, reason=MOTIVO)
+            existe = await servidor.create_category(nome_do_bloco(bloco), reason=MOTIVO)
             anotar(registro, "canais", existe)
+            marcar(registro, f"nome:{existe.id}", nome_do_bloco(bloco))
             print(f"  bloco {bloco}")
         blocos[bloco] = existe
 
@@ -229,25 +286,17 @@ async def aplicar(cliente, servidor, plano, trocar_icone):
                          overwrites=sobrescritas(canal, cargos, servidor.default_role, bot))
             if canal.get("voz"):
                 existe = await servidor.create_voice_channel(
-                    canal["nome"], user_limit=canal.get("limite", 0), **comum)
+                    nome_no_discord(canal), user_limit=canal.get("limite", 0), **comum)
             else:
                 existe = await servidor.create_text_channel(
-                    canal["nome"], topic=canal.get("topico"), **comum)
+                    nome_no_discord(canal), topic=canal.get("topico"), **comum)
             anotar(registro, "canais", existe)
+            marcar(registro, f"nome:{existe.id}", nome_no_discord(canal))
             print(f"  canal {canal['nome']}")
         if not canal.get("voz"):
             textos[canal["nome"]] = existe
 
-    ids = {nome: canal.id for nome, canal in textos.items()}
-    for canal, falta_imagem in plano["textos"]:
-        destino = textos[canal["nome"]]
-        conteudo = texto_do_canal(canal, ids)
-        if canal.get("imagem") and falta_imagem:
-            await destino.send(file=discord.File(PASTA / "imagens" / canal["imagem"]))
-        mensagem = await destino.send(conteudo, allowed_mentions=discord.AllowedMentions.none())
-        if canal.get("fixar"):
-            await mensagem.pin(reason=MOTIVO)
-        print(f"  texto em #{canal['nome']}")
+    await aplicar_visual(cliente, servidor, plano, registro, textos)
 
     if trocar_icone:
         if servidor.icon:
@@ -259,6 +308,64 @@ async def aplicar(cliente, servidor, plano, trocar_icone):
         print("  ícone do servidor")
 
 
+async def aplicar_visual(cliente, servidor, plano, registro, textos):
+    for canal, nome in plano["nomes"]:
+        await canal.edit(name=nome, reason=MOTIVO)
+        marcar(registro, f"nome:{canal.id}", nome)
+        print(f"  nome {nome}")
+    for cargo, cor in plano["cores"]:
+        await cargo.edit(colour=discord.Colour(cor), reason=MOTIVO)
+        marcar(registro, f"cor:{cargo.id}", cor)
+        print(f"  cor do cargo {cargo.name}")
+
+    # Os emojis que as páginas usam vão antes; o resto fica pro fim, porque o Discord às vezes pede pausa.
+    usados = {"onryu_sim", "onryu_nao", "onryu_pessoa"}
+    antes = [a for a in plano["emojis"] if a.stem in usados]
+    depois = [a for a in plano["emojis"] if a.stem not in usados]
+    await criar_emojis(servidor, registro, antes)
+    emojis = {e.name: e for e in await servidor.fetch_emojis()}
+    ids = {nome: canal.id for nome, canal in textos.items()}
+    for canal in plano["paginas"]:
+        await publicar_pagina(cliente, servidor, registro, canal, textos[canal["nome"]], ids, emojis)
+        print(f"  página de #{canal['nome']}")
+    await criar_emojis(servidor, registro, depois)
+
+
+async def criar_emojis(servidor, registro, arquivos):
+    for arquivo in arquivos:
+        emoji = await servidor.create_custom_emoji(name=arquivo.stem, image=arquivo.read_bytes(), reason=MOTIVO)
+        marcar(registro, f"emoji:{arquivo.stem}", emoji.id)
+        print(f"  emoji :{arquivo.stem}:")
+
+
+async def publicar_pagina(cliente, servidor, registro, canal, destino, ids, emojis):
+    """Atualiza a página do canal; se ainda não tem, manda, fixa e tira o que ela substitui."""
+    link_da_ficha = f"https://discord.com/channels/{servidor.id}/{ids['apresentação']}"
+    try:
+        pagina = visual.montar_pagina(canal, texto_do_canal(canal, ids), emojis, link_da_ficha)
+    except ValueError:  # o Discord aceita até 40 peças por mensagem
+        raise Parar(f"A página de #{canal['nome']} ficou grande demais. Nas regras cabem até 10.")
+    arquivos = [discord.File(a) for a in visual.arquivos_da_pagina(canal)]
+    mensagem, anterior = None, registro["feito"].get(f"pagina:{canal['nome']}")
+    if anterior:
+        with contextlib.suppress(discord.NotFound):  # alguém apagou: manda de novo
+            mensagem = await destino.fetch_message(anterior["id"])
+    if mensagem:
+        await mensagem.edit(view=pagina, attachments=arquivos)
+    else:
+        mensagem = await destino.send(view=pagina, files=arquivos, allowed_mentions=discord.AllowedMentions.none())
+        # Ainda sem a versão: se cair antes de fixar, na próxima vez ele termina esta em vez de mandar outra.
+        marcar(registro, f"pagina:{canal['nome']}", {"id": mensagem.id, "versao": None})
+    if canal.get("fixar") and not mensagem.pinned:
+        await mensagem.pin(reason=MOTIVO)
+    # Sai o texto solto da versão antiga (nas regras, ou fixado) e o aviso de "fixou uma mensagem".
+    async for velha in destino.history(limit=50):
+        substituida = canal["nome"] == "regras" or velha.pinned or velha.type is discord.MessageType.pins_add
+        if velha.author.id == cliente.user.id and velha.id != mensagem.id and substituida:
+            await velha.delete()
+    marcar(registro, f"pagina:{canal['nome']}", {"id": mensagem.id, "versao": visual.versao(canal)})
+
+
 async def desfazer(cliente, servidor):
     registro = ler_registro()
     if registro["servidor"] != servidor.id:
@@ -266,6 +373,8 @@ async def desfazer(cliente, servidor):
     print(f"\nVai apagar de {servidor.name}, com as mensagens que tiver dentro:")
     print("  canais: " + (", ".join(c["nome"] for c in registro["canais"]) or "nenhum"))
     print("  cargos: " + (", ".join(c["nome"] for c in registro["cargos"]) or "nenhum"))
+    emojis = {valor for nome, valor in registro["feito"].items() if nome.startswith("emoji:")}
+    print(f"  emojis do clã: {len(emojis)}")
     if input("\nDigita APAGAR pra confirmar: ").strip() != "APAGAR":
         print("Nada foi apagado.")
         return
@@ -277,6 +386,9 @@ async def desfazer(cliente, servidor):
         cargo = servidor.get_role(item["id"])
         if cargo:
             await cargo.delete(reason=MOTIVO)
+    for emoji in await servidor.fetch_emojis():
+        if emoji.id in emojis:
+            await emoji.delete(reason=MOTIVO)
     REGISTRO.unlink()
     print("Pronto, voltou como era antes. O ícone, se você trocou, é na mão.")
 
@@ -287,7 +399,7 @@ async def principal(args):
     if not token:
         raise Parar("Falta o token. Copia o .env.example pra .env e cola o token do bot lá.")
 
-    async with discord.Client(intents=discord.Intents.none()) as cliente:
+    async with discord.Client(intents=discord.Intents.none(), max_ratelimit_timeout=60) as cliente:
         try:
             await cliente.login(token)
         except discord.LoginFailure:
@@ -309,7 +421,7 @@ async def principal(args):
         if args.comando == "ver":
             print("\nIsso foi só a simulação. Pra criar: python montar.py aplicar")
             return
-        if not quanto_falta(plano) and not args.icone:
+        if not tem_novidade(plano) and not args.icone:
             print("\nJá está tudo montado.")
             return
         if input(f"\nDigita SIM pra montar em {servidor.name}: ").strip().upper() != "SIM":
@@ -336,6 +448,9 @@ def erros_explicados():
         sys.exit("\nNão consegui falar com o Discord. Confere a internet: rede de trabalho ou escola costuma bloquear.")
     except discord.HTTPException as erro:
         sys.exit(f"\nO Discord respondeu com erro ({erro.status}): {erro.text}")
+    except discord.RateLimited as erro:
+        sys.exit(f"\nO Discord pediu uma pausa de {erro.retry_after / 60:.0f} min. Abre de novo depois disso, "
+                 "que continua de onde parou.")
     except KeyboardInterrupt:
         sys.exit("\nParei aqui.")
 

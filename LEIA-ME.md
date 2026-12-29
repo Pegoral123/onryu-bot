@@ -14,7 +14,25 @@ Fechou no meio? Abre de novo, que ele continua de onde parou. Depois de tudo pro
 
 Em servidor recém-criado, os canais que o Discord põe sozinho saem pra dar lugar aos do clã. Se alguém já escreveu lá, ou se o servidor é antigo, nada é apagado.
 
-Daqui pra baixo é o mesmo caminho feito na mão. O `montar.py` só cria: não apaga, não renomeia e não move nada que já existe no servidor.
+## Mudar o visual e os textos
+
+Edita o arquivo, fecha a janela do bot e abre o `onryu.bat` de novo. Ele mostra só o que mudou, pede o SIM e atualiza a mensagem que já existe, sem mandar outra.
+
+| Quer mudar | Onde |
+| --- | --- |
+| Texto das regras ou da abertura de um canal | `textos/` |
+| Ícone de canal, cor de cargo, ou criar canal e cargo novo | `estrutura.py` |
+| Faixa de um canal | `imagens/faixas/` |
+| Desenho ao lado de cada regra | `imagens/selos/` e a lista `selos` no `estrutura.py` |
+| Emojis do clã | `imagens/emojis/` (o nome do arquivo vira o nome do emoji) |
+
+Num texto, `#avisos` vira link pro canal e `:onryu_sim:` vira o emoji. Na página cabem até 10 regras, e da 9ª em diante saem sem desenho.
+
+O script só mexe no que ele criou. Trocou um nome ou uma cor pelo próprio Discord? Ele respeita e não desfaz. Só não tira a palavra do canal: o bot acha o #apresentação e o #geral pelo nome.
+
+# Na mão, passo a passo
+
+É o mesmo caminho do `onryu.bat`, um comando de cada vez. O `montar.py` não apaga, não renomeia e não move nada que já existia no servidor.
 
 ## 1. Criar o bot
 
@@ -42,7 +60,7 @@ python montar.py             (mostra o plano, não mexe em nada)
 python montar.py aplicar     (monta, depois de você digitar SIM)
 ```
 
-Quer mudar alguma coisa? Edita o `estrutura.py` ou os arquivos de `textos`, roda `python montar.py desfazer` e monta de novo.
+Mudou alguma coisa nos arquivos? Roda `python montar.py aplicar` de novo, que ele aplica só a diferença. `python montar.py desfazer` apaga tudo o que ele criou.
 
 ## 4. Montar no servidor do clã
 
