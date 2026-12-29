@@ -13,14 +13,18 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
+import montar
 from montar import PASTA
 
 # Função nova: cria o arquivo em recursos/ e põe o nome aqui.
 RECURSOS = ["recursos.apresentacao"]
 
 
+log = logging.getLogger("onryu")
+
+
 class BotDoCla(commands.Bot):
-    def __init__(self):
+    def __init__(self, vestir=False):
         super().__init__(
             command_prefix=commands.when_mentioned,
             help_command=None,
@@ -28,22 +32,44 @@ class BotDoCla(commands.Bot):
             allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True),
             activity=discord.CustomActivity(name="De olho em quem entra"),
         )
+        self.falta_vestir = vestir
+        self.ja_ligou = False
 
     async def setup_hook(self):
         for recurso in RECURSOS:
             await self.load_extension(recurso)
 
     async def on_ready(self):
+        if self.ja_ligou:  # a internet caiu e voltou
+            return
+        self.ja_ligou = True
         print(f"{self.user.name} ligado em: " + ", ".join(s.name for s in self.guilds))
+        if self.falta_vestir:
+            await self.vestir()
+        self.dispatch("servidor_pronto")  # os recursos que mexem em página esperam este aviso
+
+    async def vestir(self):
+        """Aplica o visual sem parar de atender. Se der errado, o bot continua ligado."""
+        print("Já dá pra usar o bot. O visual vai entrando aos poucos, porque o Discord limita o ritmo.")
+        try:
+            await montar.vestir(self)
+        except Exception as erro:
+            frase = montar.explicar(erro)
+            if frase is None:
+                log.exception("Erro no visual")
+            print(f"\nO visual parou no meio. {frase or ''}\n"
+                  "O bot continua ligado. Pra terminar o resto, fecha e abre o onryu.bat.")
+        else:
+            print("Pronto, visual aplicado.")
 
 
-def main():
+def main(vestir=False):
     load_dotenv(PASTA / ".env")
     token = os.getenv("DISCORD_TOKEN", "").strip()
     if not token:
         sys.exit("Falta o token. Copia o .env.example pra .env e cola o token do bot lá.")
     try:
-        BotDoCla().run(token, log_level=logging.WARNING)
+        BotDoCla(vestir).run(token, log_level=logging.WARNING)
     except discord.LoginFailure:
         sys.exit("O Discord recusou o token. Gera outro no portal e atualiza o .env.")
     except discord.PrivilegedIntentsRequired:

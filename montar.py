@@ -250,7 +250,8 @@ def mostrar_plano(servidor, plano):
         print("\nFora do plano, não mexo: " + ", ".join(c.name for c in plano["outros"]))
 
 
-async def aplicar(cliente, servidor, plano, trocar_icone):
+async def criar(cliente, servidor, plano, trocar_icone):
+    """Cargos, blocos, canais e ícone: o que o bot precisa pra funcionar. É rápido."""
     registro = ler_registro()
     if registro["servidor"] not in (None, servidor.id):
         raise Parar("O montagem.json é de outro servidor. Renomeia ele antes de montar neste.")
@@ -279,7 +280,6 @@ async def aplicar(cliente, servidor, plano, trocar_icone):
         blocos[bloco] = existe
 
     bot = servidor.self_role or discord.Object(cliente.user.id, type=discord.Member)
-    textos = {}
     for canal, existe in plano["canais"]:
         if not existe:
             comum = dict(category=blocos[canal["bloco"]], reason=MOTIVO,
@@ -293,10 +293,6 @@ async def aplicar(cliente, servidor, plano, trocar_icone):
             anotar(registro, "canais", existe)
             marcar(registro, f"nome:{existe.id}", nome_no_discord(canal))
             print(f"  canal {canal['nome']}")
-        if not canal.get("voz"):
-            textos[canal["nome"]] = existe
-
-    await aplicar_visual(cliente, servidor, plano, registro, textos)
 
     if trocar_icone:
         if servidor.icon:
@@ -308,27 +304,37 @@ async def aplicar(cliente, servidor, plano, trocar_icone):
         print("  ícone do servidor")
 
 
-async def aplicar_visual(cliente, servidor, plano, registro, textos):
+async def vestir(cliente):
+    """Nomes, páginas, emojis e cores do servidor já montado.
+
+    Pode levar minutos, porque o Discord limita o ritmo. Por isso o onryu.bat faz isso com o bot já
+    ligado, e o que mais aparece vai antes: cor de cargo é o mais demorado e fica pro fim.
+    """
+    servidor = await escolher_servidor(cliente)
+    plano = await fazer_plano(cliente, servidor)
+    registro = ler_registro()
     for canal, nome in plano["nomes"]:
         await canal.edit(name=nome, reason=MOTIVO)
         marcar(registro, f"nome:{canal.id}", nome)
         print(f"  nome {nome}")
+
+    # Os emojis que as páginas usam vão antes delas.
+    usados = {"onryu_sim", "onryu_nao", "onryu_pessoa"}
+    await criar_emojis(servidor, registro, [a for a in plano["emojis"] if a.stem in usados])
+    emojis = {e.name: e for e in await servidor.fetch_emojis()}
+    textos = {c["nome"]: canal for c, canal in plano["canais"] if canal and not c.get("voz")}
+    ids = {nome: canal.id for nome, canal in textos.items()}
+    for canal in plano["paginas"]:
+        if canal["nome"] not in textos:  # canal que ainda não foi criado
+            continue
+        await publicar_pagina(cliente, servidor, registro, canal, textos[canal["nome"]], ids, emojis)
+        print(f"  página de #{canal['nome']}")
+    await criar_emojis(servidor, registro, [a for a in plano["emojis"] if a.stem not in usados])
+
     for cargo, cor in plano["cores"]:
         await cargo.edit(colour=discord.Colour(cor), reason=MOTIVO)
         marcar(registro, f"cor:{cargo.id}", cor)
         print(f"  cor do cargo {cargo.name}")
-
-    # Os emojis que as páginas usam vão antes; o resto fica pro fim, porque o Discord às vezes pede pausa.
-    usados = {"onryu_sim", "onryu_nao", "onryu_pessoa"}
-    antes = [a for a in plano["emojis"] if a.stem in usados]
-    depois = [a for a in plano["emojis"] if a.stem not in usados]
-    await criar_emojis(servidor, registro, antes)
-    emojis = {e.name: e for e in await servidor.fetch_emojis()}
-    ids = {nome: canal.id for nome, canal in textos.items()}
-    for canal in plano["paginas"]:
-        await publicar_pagina(cliente, servidor, registro, canal, textos[canal["nome"]], ids, emojis)
-        print(f"  página de #{canal['nome']}")
-    await criar_emojis(servidor, registro, depois)
 
 
 async def criar_emojis(servidor, registro, arquivos):
@@ -427,32 +433,43 @@ async def principal(args):
         if input(f"\nDigita SIM pra montar em {servidor.name}: ").strip().upper() != "SIM":
             print("Nada foi criado.")
             return
-        await aplicar(cliente, servidor, plano, args.icone)
+        await criar(cliente, servidor, plano, args.icone)
+        await vestir(cliente)
         print("\nMontado. Agora dá o cargo Lutador pra quem já é do clã, "
               "senão a pessoa não vê #ação, #caixa e os trios.")
 
 
-@contextlib.contextmanager
-def erros_explicados():
-    """Troca o traceback por uma frase que dá pra resolver."""
-    try:
-        yield
-    except Parar as erro:
-        sys.exit(f"\n{erro}")
-    except discord.Forbidden as erro:
+def explicar(erro):
+    """O erro numa frase que dá pra resolver, ou None se for um que ninguém previu."""
+    if isinstance(erro, Parar):
+        return str(erro)
+    if isinstance(erro, discord.Forbidden):
         dica = ("O servidor exige 2FA: ativa a verificação em duas etapas na conta dona do bot."
                 if erro.code == 60003 else
                 "Confere se o cargo do bot está acima dos outros em Configurações > Cargos.")
-        sys.exit(f"\nO Discord negou ({erro.code}): {erro.text}\n{dica}")
-    except aiohttp.ClientConnectionError:
-        sys.exit("\nNão consegui falar com o Discord. Confere a internet: rede de trabalho ou escola costuma bloquear.")
-    except discord.HTTPException as erro:
-        sys.exit(f"\nO Discord respondeu com erro ({erro.status}): {erro.text}")
-    except discord.RateLimited as erro:
-        sys.exit(f"\nO Discord pediu uma pausa de {erro.retry_after / 60:.0f} min. Abre de novo depois disso, "
-                 "que continua de onde parou.")
+        return f"O Discord negou ({erro.code}): {erro.text}\n{dica}"
+    if isinstance(erro, aiohttp.ClientConnectionError):
+        return "Não consegui falar com o Discord. Confere a internet: rede de trabalho ou escola costuma bloquear."
+    if isinstance(erro, discord.HTTPException):
+        return f"O Discord respondeu com erro ({erro.status}): {erro.text}"
+    if isinstance(erro, discord.RateLimited):
+        return (f"O Discord pediu uma pausa de {erro.retry_after / 60:.0f} min. Abre de novo depois disso, "
+                "que continua de onde parou.")
+    return None
+
+
+@contextlib.contextmanager
+def erros_explicados():
+    """Troca o traceback pela explicação."""
+    try:
+        yield
     except KeyboardInterrupt:
         sys.exit("\nParei aqui.")
+    except Exception as erro:
+        frase = explicar(erro)
+        if frase is None:
+            raise
+        sys.exit(f"\n{frase}")
 
 
 def main():

@@ -12,6 +12,8 @@ Dois cliques no `onryu.bat`. Ele instala o que precisa, monta o servidor e liga 
 
 Fechou no meio? Abre de novo, que ele continua de onde parou. Depois de tudo pronto, é o mesmo arquivo que liga o bot. Ele fica ligado enquanto a janela estiver aberta.
 
+O bot liga assim que os canais existem. O visual (nomes, páginas, emojis e cores) entra depois, com ele já funcionando. Pode levar uns minutos, porque o Discord limita o ritmo.
+
 Em servidor recém-criado, os canais que o Discord põe sozinho saem pra dar lugar aos do clã. Se alguém já escreveu lá, ou se o servidor é antigo, nada é apagado.
 
 ## Mudar o visual e os textos
@@ -97,6 +99,7 @@ Pra dar uma função nova ao bot, cria um arquivo em `recursos` e põe o nome na
 
 ## Se der erro
 
+- **"O aplicativo não respondeu"**: o bot tá desligado. Abre o `onryu.bat` e deixa a janela aberta. Trocar o nome ou a foto do bot não causa isso.
 - **O bot não troca o apelido**: liga **Gerenciar apelidos** no cargo dele e deixa esse cargo acima dos outros. No dono do servidor o Discord nunca deixa: ele troca o próprio na mão.
 - **O bot não troca o cargo**: em Configurações do servidor > Cargos, o cargo do bot tem que estar acima de Recruta e Lutador.
 - **"exige 2FA"**: o servidor pede verificação em duas etapas de quem modera. Ativa na conta que criou o bot.

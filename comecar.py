@@ -80,14 +80,14 @@ async def preparar_bot(cliente):
         abrir(f"{PORTAL}/{app.id}/bot")
         input("   Ligou? Dá Enter. ")
         app = await cliente.application_info()
-    # Foto, capa e descrição do bot. É só enfeite: se o Discord recusar, segue.
+    # Foto, capa e descrição do bot. É só enfeite: se o Discord recusar ou pedir pausa, segue.
     perfil = await cliente.fetch_user(cliente.user.id)
     novo = {}
     if perfil.avatar is None:
         novo["avatar"] = (PASTA / "imagens" / "icone.png").read_bytes()
     if perfil.banner is None:
         novo["banner"] = (PASTA / "imagens" / "perfil.png").read_bytes()
-    with contextlib.suppress(discord.HTTPException):
+    with contextlib.suppress(discord.HTTPException, discord.RateLimited):
         if novo:
             await cliente.user.edit(**novo)
         if not app.description:
@@ -134,11 +134,12 @@ async def canais_de_fabrica(servidor):
 
 # ---------------------------------------------------------------- 3. a montagem
 async def montar_servidor(cliente, servidor):
+    """Cria o que falta. Devolve True se tem visual novo, que entra com o bot já ligado."""
     fabrica = await canais_de_fabrica(servidor)
     plano = await montar.fazer_plano(cliente, servidor, ignorar=fabrica)
     if not montar.tem_novidade(plano):
         print(f"\n{servidor.name} já tá montado e com o visual em dia.")
-        return
+        return False
     montagem = montar.falta_criar(plano)
     print("\n3. A montagem" if montagem else "\nTem novidade pro servidor")
     montar.mostrar_plano(servidor, plano)
@@ -159,15 +160,14 @@ async def montar_servidor(cliente, servidor):
         if montagem:
             raise Parar("Nada mudou no servidor. Abre de novo quando quiser.")
         print("Beleza, o servidor fica como tá.")
-        return
+        return False
     for canal in fabrica:
         await canal.delete(reason=montar.MOTIVO)
-    await montar.aplicar(cliente, servidor, plano, trocar_icone=servidor.icon is None)
+    await montar.criar(cliente, servidor, plano, trocar_icone=servidor.icon is None)
     if montagem:
         print("\nServidor montado. Quem já é do clã precisa do cargo Lutador, "
               "senão não vê #ação, #caixa e os trios.")
-    else:
-        print("\nPronto, visual aplicado.")
+    return True
 
 
 async def guiar():
@@ -176,14 +176,14 @@ async def guiar():
         await cliente.login(token)
         await preparar_bot(cliente)
         servidor = await achar_servidor(cliente)
-        await montar_servidor(cliente, servidor)
+        return await montar_servidor(cliente, servidor)
 
 
 def main():
     with montar.erros_explicados():
-        asyncio.run(guiar())
+        vestir = asyncio.run(guiar())
     print("\nLigando o bot. Deixa esta janela aberta: se ela fechar, ele desliga.")
-    bot.main()
+    bot.main(vestir)
 
 
 if __name__ == "__main__":

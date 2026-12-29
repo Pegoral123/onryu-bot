@@ -39,17 +39,21 @@ def botao_da_ficha(emojis):
                      custom_id=BOTAO_DA_FICHA, emoji=emojis.get("onryu_pessoa"))
 
 
-def montar_pagina(canal, texto, emojis, link_da_ficha, botao=None):
-    """emojis: os do servidor, por nome. botao: troca o da ficha por um que já sabe responder."""
+def montar_pagina(canal, texto, emojis, link_da_ficha):
+    """emojis: os do servidor, por nome.
+
+    O botão da página é só o desenho: quem responde é o BotaoDaFicha, do recursos/apresentacao.py.
+    """
     texto = re.sub(r":(onryu\w*):", lambda m: str(emojis.get(m[1]) or SEM_EMOJI.get(m[1], "")), texto)
     faixa = ui.MediaGallery(discord.MediaGalleryItem(
         f"attachment://{canal['faixa']}", description=f"Olho do Onryu Brasil, canal {canal['nome']}"))
     pagina = ui.LayoutView(timeout=None)
+    pagina.stop()  # senão, mandada com o bot ligado, ela pega o clique e não responde nada
 
     if not canal.get("selos"):
         caixa = ui.Container(faixa, ui.TextDisplay(texto), accent_colour=AMARELO)
         if canal.get("ficha"):
-            caixa.add_item(ui.ActionRow(botao or botao_da_ficha(emojis)))
+            caixa.add_item(ui.ActionRow(botao_da_ficha(emojis)))
         return pagina.add_item(caixa)
 
     # Regras: a abertura solta e depois uma caixa por regra, com o selo dela.

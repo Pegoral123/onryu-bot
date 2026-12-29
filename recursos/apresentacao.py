@@ -267,18 +267,14 @@ def botoes_da_ficha(novato_id):
 class Apresentacao(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.painel_conferido = False
 
     async def cog_load(self):
-        # Religa os botões das mensagens antigas quando o bot reinicia.
+        # Todo "Preencher ficha" cai aqui: os das páginas e os das mensagens de antes de reiniciar.
         self.bot.add_view(ui.View(timeout=None).add_item(BotaoDaFicha()))
         self.bot.add_dynamic_items(Liberar)
 
     @commands.Cog.listener()
-    async def on_ready(self):
-        if self.painel_conferido:
-            return
-        self.painel_conferido = True
+    async def on_servidor_pronto(self):
         for servidor in self.bot.guilds:
             if not servidor.me.guild_permissions.manage_nicknames:
                 print(f"Em {servidor.name} o bot não pode trocar apelido. Liga 'Gerenciar apelidos' no cargo "
@@ -296,7 +292,7 @@ class Apresentacao(commands.Cog):
                 return
         pagina = next(c for c in CANAIS if c["nome"] == CANAL)
         mensagem = await canal.send(
-            view=visual.montar_pagina(pagina, texto_do_canal(pagina, {}), {}, "", botao=BotaoDaFicha()),
+            view=visual.montar_pagina(pagina, texto_do_canal(pagina, {}), {}, ""),
             files=[discord.File(a) for a in visual.arquivos_da_pagina(pagina)])
         await mensagem.pin()
 
