@@ -1,0 +1,72 @@
+# Discord do Onryu Brasil
+
+Cria os cargos, os canais, as permissões e os textos de uma vez. O script só cria: não apaga, não renomeia e não move nada que já existe no servidor.
+
+## 1. Criar o bot
+
+1. Entra em https://discord.com/developers/applications e clica em **New Application**.
+2. Na aba **Bot**, clica em **Reset Token** e copia o token.
+3. Copia o `.env.example` com o nome `.env` e cola o token depois de `DISCORD_TOKEN=`.
+
+O token é a senha do bot. Não manda pra ninguém e não sobe pro GitHub (o `.gitignore` já cuida disso). Se vazar, clica em Reset Token de novo.
+
+## 2. Instalar
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+## 3. Testar num servidor seu
+
+Cria um servidor vazio no Discord, só pra ver o resultado antes de mexer no do clã.
+
+```
+python montar.py convite     (abre o link e escolhe o servidor de teste)
+python montar.py             (mostra o plano, não mexe em nada)
+python montar.py aplicar     (monta, depois de você digitar SIM)
+```
+
+Quer mudar alguma coisa? Edita o `estrutura.py` ou os arquivos de `textos`, roda `python montar.py desfazer` e monta de novo.
+
+## 4. Montar no servidor do clã
+
+1. Roda `python montar.py desfazer` no servidor de teste e tira o bot de lá.
+2. Abre o link do `convite` e escolhe o servidor do clã. Quem abre precisa da permissão **Gerenciar servidor**. Se for o líder, deixa **Public Bot** ligado na aba Bot.
+3. Roda `python montar.py` e confere o plano com a liderança.
+4. Roda `python montar.py aplicar --icone`. Sem o `--icone`, o ícone do servidor continua o antigo.
+
+Depois de montar:
+
+- Dá o cargo **Lutador** pra quem já é do clã. Sem ele a pessoa não vê #ação, #caixa, os trios e Guerra.
+- Se o servidor já tinha canais, os blocos novos ficam embaixo deles. Arrasta pra cima.
+- Se não for usar o bot pra mais nada, tira ele do servidor.
+
+## 5. Ligar o bot de apresentação
+
+1. No portal do Discord, na aba **Bot**, desce até **Privileged Gateway Intents** e liga o **Server Members Intent**. Sem isso o bot não vê quem entra.
+2. O bot já tava no servidor antes desta versão? Liga **Gerenciar apelidos** no cargo dele, em Configurações do servidor > Cargos. Quem usa o link do `convite` agora já recebe essa permissão.
+3. Roda `python bot.py` e deixa a janela aberta. Ctrl+C desliga.
+
+O que ele faz:
+
+- Quem entra no servidor ganha **Recruta** e é chamado no #apresentação.
+- A pessoa clica em **Preencher ficha**: nick, quem chamou, horário e no que manda bem. O nick vira o apelido dela no servidor.
+- Depois da call, um Oficial ou o Líder clica em **Já se apresentou em call**. A pessoa vira **Lutador** e a carteirinha dela sai no #geral, com quem indicou.
+- Quem já é do clã também pode preencher. A carteirinha sai junto com a ficha, sem precisar de liberação.
+- Mudou de nick? Preenche de novo, que a ficha e o apelido mudam juntos.
+
+Pra ver uma carteirinha de exemplo sem ligar o bot, roda `python -m recursos.carteirinha`. A fonte dela é a Dela Gothic One, livre pra usar (licença em `fontes/OFL.txt`).
+
+Desligou e ligou de novo, os botões antigos continuam valendo. Quem entrou com o bot desligado não é chamado, mas pode clicar no botão fixado do #apresentação.
+
+Pra dar uma função nova ao bot, cria um arquivo em `recursos` e põe o nome na lista do `bot.py`.
+
+## Se der erro
+
+- **O bot não troca o apelido**: liga **Gerenciar apelidos** no cargo dele e deixa esse cargo acima dos outros. No dono do servidor o Discord nunca deixa: ele troca o próprio na mão.
+- **O bot não troca o cargo**: em Configurações do servidor > Cargos, o cargo do bot tem que estar acima de Recruta e Lutador.
+- **"exige 2FA"**: o servidor pede verificação em duas etapas de quem modera. Ativa na conta que criou o bot.
+- **"Missing Permissions"**: em Configurações do servidor > Cargos, arrasta o cargo do bot pra cima dos outros.
+- **Caiu no meio**: roda `aplicar` de novo. Ele continua de onde parou, sem repetir canal nem mensagem.

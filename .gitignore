@@ -1,0 +1,6 @@
+.env
+.venv/
+__pycache__/
+montagem.json
+imagens/icone-antigo.png
+carteirinha-exemplo.png
