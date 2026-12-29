@@ -18,6 +18,8 @@ import montar
 from montar import PASTA, Parar
 
 ENV = PASTA / ".env"
+# O subir.py cria este arquivo quando o bot passa a rodar no Railway. Aí aqui só se atualiza o servidor.
+HOSPEDADO = PASTA / "hospedado.txt"
 PORTAL = "https://discord.com/developers/applications"
 
 
@@ -171,17 +173,25 @@ async def montar_servidor(cliente, servidor):
 
 
 async def guiar():
+    """Devolve True se sobrou visual pra aplicar com o bot ligado."""
     token = await conseguir_token()
     async with discord.Client(intents=discord.Intents.none(), max_ratelimit_timeout=60) as cliente:
         await cliente.login(token)
         await preparar_bot(cliente)
         servidor = await achar_servidor(cliente)
-        return await montar_servidor(cliente, servidor)
+        falta_vestir = await montar_servidor(cliente, servidor)
+        if falta_vestir and HOSPEDADO.exists():
+            await montar.vestir(cliente)
+            print("Pronto, visual aplicado.")
+        return falta_vestir
 
 
 def main():
     with montar.erros_explicados():
         vestir = asyncio.run(guiar())
+    if HOSPEDADO.exists():
+        print("\nO bot roda no Railway, então aqui não precisa ligar. Pode fechar esta janela.")
+        return
     print("\nLigando o bot. Deixa esta janela aberta: se ela fechar, ele desliga.")
     bot.main(vestir)
 

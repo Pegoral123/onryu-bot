@@ -16,6 +16,21 @@ O bot liga assim que os canais existem. O visual (nomes, páginas, emojis e core
 
 Em servidor recém-criado, os canais que o Discord põe sozinho saem pra dar lugar aos do clã. Se alguém já escreveu lá, ou se o servidor é antigo, nada é apagado.
 
+## Deixar o bot ligado sem o PC (Railway)
+
+Fecha a janela do `onryu.bat` e dá dois cliques no `subir.bat`. Ele baixa a ferramenta oficial do Railway, abre o login no navegador, cria o projeto, guarda o token lá como variável e manda o código. No fim, espera o bot dizer que ligou.
+
+| Situação | O que fazer |
+| --- | --- |
+| Mudou o código do bot | `subir.bat` de novo |
+| Mudou texto, visual, canal ou cargo | `onryu.bat`, como antes. Com o bot hospedado, ele só atualiza o servidor e não liga outro bot no PC |
+| Acabou o teste de 30 dias do Railway | Troca pro plano Free no painel deles e abre o `subir.bat` de novo |
+| Quer voltar a rodar no PC | Apaga o serviço no painel do Railway e o arquivo `hospedado.txt` desta pasta |
+
+O bot usa perto de 80 MB de memória, menos de US$ 1 por mês no preço deles. Em 29/12/2026 o plano Free dava US$ 5 de uso por mês, sem cartão. Esse plano põe pra dormir o que fica parado, mas bot de Discord não para: ele fala com o Discord o tempo todo.
+
+Não apaga o `.railwayignore`. Sem ele, o `.env` com o token vai junto no envio.
+
 ## Mudar o visual e os textos
 
 Edita o arquivo, fecha a janela do bot e abre o `onryu.bat` de novo. Ele mostra só o que mudou, pede o SIM e atualiza a mensagem que já existe, sem mandar outra.
@@ -99,7 +114,7 @@ Pra dar uma função nova ao bot, cria um arquivo em `recursos` e põe o nome na
 
 ## Se der erro
 
-- **"O aplicativo não respondeu"**: o bot tá desligado. Abre o `onryu.bat` e deixa a janela aberta. Trocar o nome ou a foto do bot não causa isso.
+- **"O aplicativo não respondeu"**: o bot tá desligado. Abre o `onryu.bat` e deixa a janela aberta (ou, se ele roda no Railway, abre o `subir.bat`). Trocar o nome ou a foto do bot não causa isso.
 - **O bot não troca o apelido**: liga **Gerenciar apelidos** no cargo dele e deixa esse cargo acima dos outros. No dono do servidor o Discord nunca deixa: ele troca o próprio na mão.
 - **O bot não troca o cargo**: em Configurações do servidor > Cargos, o cargo do bot tem que estar acima de Recruta e Lutador.
 - **"exige 2FA"**: o servidor pede verificação em duas etapas de quem modera. Ativa na conta que criou o bot.
