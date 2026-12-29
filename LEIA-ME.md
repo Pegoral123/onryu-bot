@@ -1,6 +1,20 @@
 # Discord do Onryu Brasil
 
-Cria os cargos, os canais, as permissões e os textos de uma vez. O script só cria: não apaga, não renomeia e não move nada que já existe no servidor.
+Cria os cargos, os canais, as permissões e os textos de uma vez, e liga o bot do clã.
+
+## Jeito rápido (Windows)
+
+Dois cliques no `onryu.bat`. Ele instala o que precisa, monta o servidor e liga o bot. Só para em três pontos, que têm que ser você:
+
+1. **Token:** ele abre o portal do Discord. Você cria o bot, copia o token na aba **Bot** e cola na janela.
+2. **Servidor:** você cria o servidor no Discord e autoriza o bot na página que ele abre.
+3. **Confirmação:** ele mostra o que vai fazer e espera você digitar SIM.
+
+Fechou no meio? Abre de novo, que ele continua de onde parou. Depois de tudo pronto, é o mesmo arquivo que liga o bot. Ele fica ligado enquanto a janela estiver aberta.
+
+Em servidor recém-criado, os canais que o Discord põe sozinho saem pra dar lugar aos do clã. Se alguém já escreveu lá, ou se o servidor é antigo, nada é apagado.
+
+Daqui pra baixo é o mesmo caminho feito na mão. O `montar.py` só cria: não apaga, não renomeia e não move nada que já existe no servidor.
 
 ## 1. Criar o bot
 

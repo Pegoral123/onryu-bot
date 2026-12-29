@@ -10,6 +10,7 @@ Nunca apaga, renomeia ou move nada que já existia no servidor.
 """
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -126,6 +127,11 @@ async def escolher_servidor(cliente):
     return await cliente.fetch_guild(servidores[0].id)
 
 
+def link_do_convite(cliente):
+    return discord.utils.oauth_url(cliente.application_id, permissions=permissoes(PERMISSOES_DO_BOT),
+                                   scopes=("bot", "applications.commands"))
+
+
 async def conferir_permissoes(cliente, servidor):
     eu = await servidor.fetch_member(cliente.user.id)
     faltam = [p for p in sorted(PERMISSOES_DO_BOT) if not getattr(eu.guild_permissions, p)]
@@ -138,9 +144,9 @@ async def mandadas_pelo_bot(cliente, canal):
     return [m async for m in canal.history(limit=20) if m.author.id == cliente.user.id]
 
 
-async def fazer_plano(cliente, servidor):
+async def fazer_plano(cliente, servidor, ignorar=()):
     """Compara o estrutura.py com o que já existe."""
-    existentes = await servidor.fetch_channels()
+    existentes = [c for c in await servidor.fetch_channels() if c not in ignorar]
     cargos = {chave(r.name): r for r in servidor.roles if not r.managed}
     blocos = {chave(c.name): c for c in existentes if isinstance(c, discord.CategoryChannel)}
     textos = {chave(c.name): c for c in existentes if isinstance(c, discord.TextChannel)}
@@ -164,6 +170,11 @@ async def fazer_plano(cliente, servidor):
     return plano
 
 
+def quanto_falta(plano):
+    novos = [x for grupo in ("cargos", "blocos", "canais") for x, existe in plano[grupo] if not existe]
+    return len(novos) + len(plano["textos"])
+
+
 def mostrar_plano(servidor, plano):
     print(f"\nServidor: {servidor.name}\n")
     print("Cargos")
@@ -182,8 +193,6 @@ def mostrar_plano(servidor, plano):
     print("\n+ vai criar    = já existe, fica como está")
     if plano["outros"]:
         print("Fora do plano, não mexo: " + ", ".join(c.name for c in plano["outros"]))
-    novos = [x for grupo in ("cargos", "blocos", "canais") for x, existe in plano[grupo] if not existe]
-    return len(novos) + len(plano["textos"])
 
 
 async def aplicar(cliente, servidor, plano, trocar_icone):
@@ -286,9 +295,7 @@ async def principal(args):
 
         if args.comando == "convite":
             print("\nAbre este link com quem tem 'Gerenciar servidor':\n")
-            print(discord.utils.oauth_url(cliente.application_id,
-                                          permissions=permissoes(PERMISSOES_DO_BOT),
-                                          scopes=("bot", "applications.commands")))
+            print(link_do_convite(cliente))
             return
 
         servidor = await escolher_servidor(cliente)
@@ -297,12 +304,12 @@ async def principal(args):
             return
 
         plano = await fazer_plano(cliente, servidor)
-        novos = mostrar_plano(servidor, plano)
+        mostrar_plano(servidor, plano)
         await conferir_permissoes(cliente, servidor)
         if args.comando == "ver":
             print("\nIsso foi só a simulação. Pra criar: python montar.py aplicar")
             return
-        if not novos and not args.icone:
+        if not quanto_falta(plano) and not args.icone:
             print("\nJá está tudo montado.")
             return
         if input(f"\nDigita SIM pra montar em {servidor.name}: ").strip().upper() != "SIM":
@@ -313,14 +320,11 @@ async def principal(args):
               "senão a pessoa não vê #ação, #caixa e os trios.")
 
 
-def main():
-    load_dotenv(PASTA / ".env")
-    parser = argparse.ArgumentParser(description="Monta o Discord do Onryu Brasil.")
-    parser.add_argument("comando", nargs="?", default="ver",
-                        choices=["ver", "convite", "aplicar", "desfazer"])
-    parser.add_argument("--icone", action="store_true", help="troca também o ícone do servidor")
+@contextlib.contextmanager
+def erros_explicados():
+    """Troca o traceback por uma frase que dá pra resolver."""
     try:
-        asyncio.run(principal(parser.parse_args()))
+        yield
     except Parar as erro:
         sys.exit(f"\n{erro}")
     except discord.Forbidden as erro:
@@ -332,6 +336,18 @@ def main():
         sys.exit("\nNão consegui falar com o Discord. Confere a internet: rede de trabalho ou escola costuma bloquear.")
     except discord.HTTPException as erro:
         sys.exit(f"\nO Discord respondeu com erro ({erro.status}): {erro.text}")
+    except KeyboardInterrupt:
+        sys.exit("\nParei aqui.")
+
+
+def main():
+    load_dotenv(PASTA / ".env")
+    parser = argparse.ArgumentParser(description="Monta o Discord do Onryu Brasil.")
+    parser.add_argument("comando", nargs="?", default="ver",
+                        choices=["ver", "convite", "aplicar", "desfazer"])
+    parser.add_argument("--icone", action="store_true", help="troca também o ícone do servidor")
+    with erros_explicados():
+        asyncio.run(principal(parser.parse_args()))
 
 
 if __name__ == "__main__":
