@@ -105,12 +105,13 @@ O que ele faz:
 - Depois da call, um Oficial ou o Líder clica em **Já se apresentou em call** e diz quem chamou. A pessoa vira **Lutador** e a carteirinha dela sai no #geral.
 - Quem já é do clã também pode preencher. A carteirinha sai junto com a ficha, sem precisar de liberação.
 - Mudou de nick ou subiu os anos de prisão? Preenche de novo. A ficha já abre com o que tinha, e tudo muda junto.
-- `/ids` mostra o ID no jogo de quem tá na tua call, pronto pra copiar e convidar. Dá pra pedir o de uma pessoa só, mesmo fora da call.
+- `/ids` lista o ID no jogo do clã todo, com quem tá na tua call em primeiro. Dá pra pedir o de uma pessoa só. Só quem digitou vê a resposta.
+- `/ranking` mostra quem tem mais anos de prisão, pelo que cada um pôs na ficha. O botão **Atualizar meus anos**, embaixo dele, muda o número na ficha, na carteirinha e no ranking.
 - Quem entra em **➕・Criar call** ganha uma call na hora, e ela some quando esvazia. No chat dela tem o botão **Nome e limite**. O dono também muda pela engrenagem do canal.
 
 O Criar call só funciona com o bot ligado: com ele desligado, é um canal de voz comum. As calls que já existem continuam, e quando ele religa apaga as que ficaram vazias. Quem pode usar é o `ve` do canal no `estrutura.py`, e as opções de limite estão no começo do `recursos/calls.py`.
 
-Pra ver uma carteirinha de exemplo sem ligar o bot, roda `python -m recursos.carteirinha`. A fonte dela é a Dela Gothic One, livre pra usar (licença em `fontes/OFL.txt`).
+Pra ver um exemplo sem ligar o bot, roda `python -m recursos.carteirinha` ou `python -m recursos.ranking`. O título do ranking, "Ficha suja", se muda no `recursos/ranking.py`. A fonte dela é a Dela Gothic One, livre pra usar (licença em `fontes/OFL.txt`).
 
 Desligou e ligou de novo, os botões antigos continuam valendo. Quem entrou com o bot desligado não é chamado, mas pode clicar no botão fixado do #apresentação.
 
@@ -120,7 +121,7 @@ Pra dar uma função nova ao bot, cria um arquivo em `recursos` e põe o nome na
 
 - **"O aplicativo não respondeu"**: o bot tá desligado. Abre o `onryu.bat` e deixa a janela aberta (ou, se ele roda na Discloud, abre o `subir.bat`). Trocar o nome ou a foto do bot não causa isso.
 - **O bot não troca o apelido**: liga **Gerenciar apelidos** no cargo dele e deixa esse cargo acima dos outros. No dono do servidor o Discord nunca deixa: ele troca o próprio na mão.
-- **O `/ids` não aparece**: fecha e abre o Discord. Se continuar, olha o registro no painel da Discloud, que o bot diz por que não entrou.
+- **O `/ids` ou o `/ranking` não aparece**: fecha e abre o Discord. Se continuar, olha o registro no painel da Discloud, que o bot diz por que não entrou.
 - **O Criar call não cria**: o bot tá desligado, ou o cargo dele não tem **Gerenciar canais**, **Mover membros** e **Conectar**. A janela do bot (ou o registro no painel da Discloud) diz qual foi o caso.
 - **O bot não troca o cargo**: em Configurações do servidor > Cargos, o cargo do bot tem que estar acima de Recruta e Lutador.
 - **"exige 2FA"**: o servidor pede verificação em duas etapas de quem modera. Ativa na conta que criou o bot.

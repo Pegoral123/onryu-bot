@@ -19,7 +19,7 @@ import montar
 from montar import PASTA
 
 # Função nova: cria o arquivo em recursos/ e põe o nome aqui.
-RECURSOS = ["recursos.apresentacao", "recursos.calls", "recursos.ids"]
+RECURSOS = ["recursos.apresentacao", "recursos.calls", "recursos.ids", "recursos.ranking"]
 
 BRASILIA = timezone(timedelta(hours=-3))  # hospedagem costuma rodar em outro fuso
 
@@ -51,6 +51,16 @@ class BotDoCla(commands.Bot):
         if self.falta_vestir:
             await self.vestir()
         self.dispatch("servidor_pronto")  # os recursos que mexem em página esperam este aviso
+        await self.registrar_comandos()
+
+    async def registrar_comandos(self):
+        """Os comandos com barra. Registrados no servidor, eles aparecem na hora."""
+        for servidor in self.guilds:
+            self.tree.copy_global_to(guild=servidor)
+            try:
+                await self.tree.sync(guild=servidor)
+            except discord.HTTPException as erro:
+                print(f"Os comandos com barra não entraram em {servidor.name} ({erro}). O resto do bot funciona.")
 
     async def vestir(self):
         """Aplica o visual sem parar de atender. Se der errado, o bot continua ligado."""

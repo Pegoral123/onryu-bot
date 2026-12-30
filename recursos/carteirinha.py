@@ -46,13 +46,13 @@ def escrever(arte, x, base, texto, largura, maior, cor, menor=28, lado="l"):
     ImageDraw.Draw(arte).text((x, base), texto, cor, font=fonte, anchor=lado + "s")
 
 
-def escrever_nick(arte, nick, base):
+def escrever_nick(arte, nick, base, largura=None):
     """Do creme pro areia, letra por letra, com o corte na diagonal do letreiro do clã.
 
     Cada letra tem a própria camada: com o nick inteiro numa só, o desenho passava de 30 MB,
     e hospedagem grátis dá 100 MB pro bot todo.
     """
-    tamanho = tamanho_que_cabe(nick, arte.width - 2 * MARGEM, 152)
+    tamanho = tamanho_que_cabe(nick, largura or arte.width - 2 * MARGEM, 152)
     fonte = FONTE.font_variant(size=tamanho * NITIDEZ)
     # Espaço vazio à esquerda da primeira letra: some, pra ela alinhar com o texto de baixo.
     tinta = fonte.getmask(nick[0]).getbbox() or (0,)
@@ -63,14 +63,14 @@ def escrever_nick(arte, nick, base):
     chao, sobra = round(tamanho * 1.2), tamanho // 4
 
     for i, letra in enumerate(nick):
-        largura = fonte.getlength(letra)
-        x = math.floor((fins[i] - largura) / NITIDEZ) - sobra  # onde a camada desta letra começa na arte
-        camada = Image.new("RGBA", ((math.ceil(largura / NITIDEZ) + 2 * sobra) * NITIDEZ,
+        avanco = fonte.getlength(letra)
+        x = math.floor((fins[i] - avanco) / NITIDEZ) - sobra  # onde a camada desta letra começa na arte
+        camada = Image.new("RGBA", ((math.ceil(avanco / NITIDEZ) + 2 * sobra) * NITIDEZ,
                                     round(chao * 1.4) * NITIDEZ), CREME + (0,))
         caneta = ImageDraw.Draw(camada)
         tom = i / max(len(nick) - 1, 1)
         cor = tuple(round(a + (b - a) * tom) for a, b in zip(CREME, AREIA))
-        caneta.text((fins[i] - largura - x * NITIDEZ, chao * NITIDEZ), letra, cor, font=fonte, anchor="ls")
+        caneta.text((fins[i] - avanco - x * NITIDEZ, chao * NITIDEZ), letra, cor, font=fonte, anchor="ls")
 
         if corte is not None:
             fresta, meio = fonte.size * 0.05, chao * NITIDEZ - fonte.size * 0.37
@@ -88,21 +88,25 @@ def escrever_nick(arte, nick, base):
         arte.paste(camada, (MARGEM + x, base - chao), camada)
 
 
+def olho(foto):
+    """A arte com a foto dentro do olho. Sem foto, vai o olho original."""
+    if not foto:
+        return Image.open(IMAGENS / "carteirinha-sem-foto.png").convert("RGB")
+    moldura = Image.open(IMAGENS / "carteirinha.png")
+    arte = Image.new("RGB", moldura.size, AZUL)
+    pessoa = ImageOps.fit(Image.open(io.BytesIO(foto)).convert("RGBA"), (FOTO_LADO, FOTO_LADO),
+                          Image.Resampling.LANCZOS)
+    arte.paste(pessoa, (FOTO_X, FOTO_Y), pessoa)
+    arte.paste(moldura, mask=moldura)
+    return arte
+
+
 def desenhar(foto, nick, manda_bem, coluna):
     """foto: bytes da imagem, ou None. coluna: pares (rótulo, texto), de cima pra baixo, até 3.
 
     Devolve os bytes do PNG.
     """
-    if foto:
-        moldura = Image.open(IMAGENS / "carteirinha.png")
-        arte = Image.new("RGB", moldura.size, AZUL)
-        pessoa = ImageOps.fit(Image.open(io.BytesIO(foto)).convert("RGBA"), (FOTO_LADO, FOTO_LADO),
-                              Image.Resampling.LANCZOS)
-        arte.paste(pessoa, (FOTO_X, FOTO_Y), pessoa)
-        arte.paste(moldura, mask=moldura)
-    else:
-        arte = Image.open(IMAGENS / "carteirinha-sem-foto.png").convert("RGB")
-
+    arte = olho(foto)
     escrever_nick(arte, nick, 652)
     escrever(arte, MARGEM, 716, "Manda bem em", 590, 27, OSSO, menor=0)
     escrever(arte, MARGEM, 764, manda_bem, arte.width - 2 * MARGEM, 41, AMARELO)

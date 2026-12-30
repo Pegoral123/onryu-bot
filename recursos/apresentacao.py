@@ -24,7 +24,7 @@ import visual
 from estrutura import CANAIS
 from montar import chave, texto_do_canal
 from recursos.carteirinha import desenhar, limpar
-from recursos.comum import achar, cargos_de, e_lideranca, separar_apelido, tem_botao
+from recursos.comum import achar, cargos_de, com_ponto, e_lideranca, separar_apelido, tem_botao
 
 CANAL = "apresentação"
 CANAL_DO_ANUNCIO = "geral"
@@ -54,6 +54,16 @@ async def ficha_de(membro, canal):
         if e_membro(membro) and (mensagem.embeds[0].description or "").startswith(membro.mention):
             return mensagem
     return None
+
+
+async def fichas(canal):
+    """{id da pessoa: mensagem da ficha}, a mais nova de cada um."""
+    achadas = {}
+    async for mensagem in canal.history(limit=1000):
+        if mensagem.author.id == canal.guild.me.id and mensagem.embeds:
+            if dono := re.match(r"<@!?(\d+)>", mensagem.embeds[0].description or ""):
+                achadas.setdefault(int(dono[1]), mensagem)
+    return achadas
 
 
 def valor(ficha, nome):
@@ -109,6 +119,27 @@ async def carteirinha(membro, ficha):
     return discord.File(io.BytesIO(imagem), "carteirinha.png", description=f"Carteirinha de {ficha.title}")
 
 
+async def com_carteirinha(membro, ficha):
+    """Põe a carteirinha na ficha, se a pessoa for do clã. Devolve os arquivos que vão junto da mensagem."""
+    imagem = await carteirinha(membro, ficha) if e_membro(membro) else None
+    if imagem is None:
+        ficha.set_thumbnail(url=membro.display_avatar.url).set_image(url=None)
+        return []
+    ficha.set_thumbnail(url=None).set_image(url=f"attachment://{imagem.filename}")
+    return [imagem]
+
+
+async def mudar_anos(membro, mensagem, anos):
+    """Troca só os anos de prisão numa ficha que já existe."""
+    ficha = mensagem.embeds[0]
+    nomes = [campo.name for campo in ficha.fields]
+    if ANOS in nomes:
+        ficha.set_field_at(nomes.index(ANOS), name=ANOS, value=com_ponto(anos))
+    else:
+        ficha.insert_field_at(0, name=ANOS, value=com_ponto(anos))
+    await mensagem.edit(attachments=await com_carteirinha(membro, ficha), embed=ficha)
+
+
 # ---------------------------------------------------------------- formulário
 def respostas_de(ficha):
     """O que a pessoa pôs na última ficha, pra ela só mudar o que mudou."""
@@ -116,17 +147,22 @@ def respostas_de(ficha):
             "anos": valor(ficha, ANOS), "manda_bem": valor(ficha, MANDA_BEM)}
 
 
+def ler_anos(texto):
+    """Aceita "41", "41 anos" e "1.204". Devolve None se não der pra saber qual é o número."""
+    achado = re.fullmatch(r"[^0-9]*([0-9][0-9.]*)[^0-9]*", texto)
+    return int(achado[1].replace(".", "")) if achado else None
+
+
 def conferir(respostas):
     """Devolve (ID, anos, None) ou (None, None, o que tá errado)."""
-    numero = re.sub(r"[^0-9]", "", respostas["numero"])
-    anos = re.fullmatch(r"[^0-9]*([0-9][0-9.]*)[^0-9]*", respostas["anos"])  # aceita "41", "41 anos" e "1.204"
+    numero, anos = re.sub(r"[^0-9]", "", respostas["numero"]), ler_anos(respostas["anos"])
     if not all(respostas.values()):
         return None, None, "Ficou campo vazio."
     if len(numero) < 8:
         return None, None, "O ID do jogo é só número, com 8 ou mais."
-    if not anos:
+    if anos is None:
         return None, None, "Em \"Anos de prisão\", põe só o número."
-    return numero, int(anos[1].replace(".", "")), None
+    return numero, anos, None
 
 
 class Ficha(ui.Modal, title="Ficha do clã"):  # o Discord só aceita 5 campos por formulário
@@ -172,9 +208,9 @@ class Ficha(ui.Modal, title="Ficha do clã"):  # o Discord só aceita 5 campos p
             description=f"{membro.mention} é do clã." if ja_e_do_cla else f"{membro.mention} quer entrar no clã.")
         quem_chamou = valor(ficha, QUEM_CHAMOU)
         ficha.title = respostas["nick"]
-        ficha.set_thumbnail(url=membro.display_avatar.url).set_image(url=None).clear_fields()
+        ficha.clear_fields()
         ficha.add_field(name=ID, value=f"`{numero}`")
-        ficha.add_field(name=ANOS, value=f"{anos:,}".replace(",", "."))
+        ficha.add_field(name=ANOS, value=com_ponto(anos))
         ficha.add_field(name=HORARIO, value=respostas["horario"])
         ficha.add_field(name=MANDA_BEM, value=respostas["manda_bem"])
         if quem_chamou:
@@ -182,10 +218,7 @@ class Ficha(ui.Modal, title="Ficha do clã"):  # o Discord só aceita 5 campos p
 
         apelido = apelido_com_id(respostas["nick"], numero)
         apelido_ok = await trocar_apelido(membro, apelido)
-        imagem = await carteirinha(membro, ficha) if ja_e_do_cla else None
-        if imagem:
-            ficha.set_thumbnail(url=None).set_image(url=f"attachment://{imagem.filename}")
-        arquivos = [imagem] if imagem else []
+        arquivos = await com_carteirinha(membro, ficha)
         if antiga:  # preencheu de novo: atualiza, não duplica
             await antiga.edit(embed=ficha, attachments=arquivos)
         elif ja_e_do_cla:

@@ -25,6 +25,10 @@ def separar_apelido(membro):
     return achado.groups() if achado else (membro.display_name, None)
 
 
+def com_ponto(numero):
+    return f"{numero:,}".replace(",", ".")  # 1204 vira 1.204
+
+
 def botoes(componentes):
     """Os custom_id de todos os botões, mesmo dentro de caixa."""
     for item in componentes:
