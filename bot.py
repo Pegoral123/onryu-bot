@@ -19,7 +19,7 @@ import montar
 from montar import PASTA
 
 # Função nova: cria o arquivo em recursos/ e põe o nome aqui.
-RECURSOS = ["recursos.apresentacao", "recursos.calls"]
+RECURSOS = ["recursos.apresentacao", "recursos.calls", "recursos.ids"]
 
 BRASILIA = timezone(timedelta(hours=-3))  # hospedagem costuma rodar em outro fuso
 

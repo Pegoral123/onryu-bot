@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import datetime
 import io
+import re
 import zipfile
 from getpass import getpass
 
@@ -117,8 +118,9 @@ async def registro(sessao, bot):
 
 
 def ultima_vez(texto):
-    """A última linha em que o bot disse que ligou."""
-    return next((linha.strip() for linha in reversed(texto.splitlines()) if "ligado em:" in linha), None)
+    """A última linha em que o bot disse que ligou, sem a data que a Discloud põe na frente."""
+    achados = re.findall(r"\d\d/\d\d \d\d:\d\d:\d\d .+ ligado em: .+", texto)
+    return achados[-1].strip() if achados else None
 
 
 async def esperar_ligar(sessao, bot, antes):

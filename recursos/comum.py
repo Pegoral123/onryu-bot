@@ -1,4 +1,6 @@
 """O que mais de um recurso usa: achar canal e cargo pelo nome, saber quem é da liderança, ler botão de mensagem."""
+import re
+
 from montar import chave
 
 LIDERANCA = ("Oficial", "Líder")
@@ -15,6 +17,12 @@ def cargos_de(membro):
 def e_lideranca(membro):
     return (membro.guild_permissions.manage_guild
             or any(chave(nome) in cargos_de(membro) for nome in LIDERANCA))
+
+
+def separar_apelido(membro):
+    """A ficha põe o ID do jogo no fim do apelido: "pegoral | 10482736" vira ("pegoral", "10482736")."""
+    achado = re.fullmatch(r"(.+?)\s*\|\s*(\d{8,})", membro.display_name)
+    return achado.groups() if achado else (membro.display_name, None)
 
 
 def botoes(componentes):

@@ -1,14 +1,16 @@
 """Apresentação de novato (regra 7: ninguém entra escondido).
 
 1. Entrou no servidor: ganha o cargo Recruta e é chamado no #apresentação.
-2. Clica no botão e preenche a ficha. O nick do jogo vira o apelido dela no servidor.
-3. Depois da call, a liderança clica em "Já se apresentou em call": a pessoa
-   vira Lutador e a carteirinha dela sai no #geral, com quem indicou.
+2. Clica no botão e preenche a ficha. O nick e o ID do jogo viram o apelido dela no servidor.
+3. Depois da call, a liderança clica em "Já se apresentou em call" e diz quem chamou: a pessoa
+   vira Lutador e a carteirinha dela sai no #geral.
 
-Quem já é do clã também pode preencher: a carteirinha sai junto com a ficha.
+Quem já é do clã também pode preencher: a carteirinha sai junto com a ficha. Preencher de novo
+abre o formulário com o que já tinha e atualiza a mesma ficha.
 Não usa banco de dados. Tudo que o bot precisa lembrar está na própria ficha.
 """
 import asyncio
+import contextlib
 import io
 import logging
 import re
@@ -22,12 +24,15 @@ import visual
 from estrutura import CANAIS
 from montar import chave, texto_do_canal
 from recursos.carteirinha import desenhar, limpar
-from recursos.comum import achar, cargos_de, e_lideranca, tem_botao
+from recursos.comum import achar, cargos_de, e_lideranca, separar_apelido, tem_botao
 
 CANAL = "apresentação"
 CANAL_DO_ANUNCIO = "geral"
 CARGO_DE_ENTRADA = "Recruta"
 CARGO_DE_MEMBRO = "Lutador"
+
+# Os campos da ficha. É por estes nomes que o bot relê uma ficha antiga.
+ID, ANOS, HORARIO, MANDA_BEM, QUEM_CHAMOU = "ID no jogo", "Anos de prisão", "Horário", "Manda bem em", "Quem chamou"
 
 AMARELO, VERDE = visual.AMARELO, visual.VERDE
 UMA_POR_VEZ = asyncio.Lock()  # cada desenho usa uns 20 MB, e hospedagem grátis dá 100 MB pro bot todo
@@ -56,17 +61,25 @@ def valor(ficha, nome):
 
 
 # ---------------------------------------------------------------- apelido e carteirinha
-async def trocar_apelido(membro, nick):
-    """Põe o nick do jogo como apelido no servidor. Devolve False se o Discord não deixar."""
-    if membro.nick == nick:
+def apelido_com_id(nick, numero):
+    """O Discord aceita 32 letras. Se não couber, quem encurta é o nick: o ID cortado não serve pra nada."""
+    fim = f" | {numero}"
+    cabe = 32 - len(fim)
+    return (nick if len(nick) <= cabe else nick[:cabe - 1].rstrip() + "…") + fim
+
+
+async def trocar_apelido(membro, apelido):
+    """Devolve False se o Discord não deixar."""
+    if membro.nick == apelido:
         return True
+    if membro.id == membro.guild.owner_id:  # no dono do servidor o Discord nunca deixa
+        return False
     try:
-        await membro.edit(nick=nick, reason="Nick da ficha")
+        await membro.edit(nick=apelido, reason="Nick e ID da ficha")
         return True
     except discord.HTTPException as erro:
         log.warning("Não troquei o apelido de %s pra %s (%s). O cargo do bot precisa de 'Gerenciar "
-                    "apelidos' e tem que estar acima do cargo da pessoa. No dono do servidor o "
-                    "Discord nunca deixa.", membro, nick, erro)
+                    "apelidos' e tem que estar acima do cargo da pessoa.", membro, apelido, erro)
         return False
 
 
@@ -83,15 +96,13 @@ async def foto_de(membro):
 async def carteirinha(membro, ficha):
     """A imagem da carteirinha, ou None. Se der errado, não trava a ficha nem a liberação."""
     try:
-        achado = re.search(r"\d+", valor(ficha, "Quem chamou") or "")
-        padrinho = membro.guild.get_member(int(achado.group())) if achado else None
+        coluna = [(nome, limpar(valor(ficha, nome) or "")) for nome in (ID, ANOS, HORARIO)]
         foto = await foto_de(membro)
         async with UMA_POR_VEZ:
             imagem = await asyncio.to_thread(  # desenhar segura o bot por um instante; assim ele não para
-                desenhar, foto,
-                limpar(ficha.title) or limpar(membro.name),
-                " e ".join(valor(ficha, "Manda bem em").rsplit(", ", 1)),
-                (limpar(padrinho.display_name) or limpar(padrinho.name)) if padrinho else "Saiu do servidor")
+                desenhar, foto, limpar(ficha.title) or limpar(membro.name),
+                limpar(valor(ficha, MANDA_BEM) or "") or "um pouco de tudo",
+                [(nome, texto.strip("`")) for nome, texto in coluna if texto])
     except Exception:
         log.exception("Não consegui fazer a carteirinha de %s", membro)
         return None
@@ -99,32 +110,55 @@ async def carteirinha(membro, ficha):
 
 
 # ---------------------------------------------------------------- formulário
-class Ficha(ui.Modal, title="Ficha do novato"):
-    nick = ui.Label(text="Nick no jogo", component=ui.TextInput(max_length=32),
-                    description="Igual tá no ROB RUN. Ele vira teu apelido aqui, pra saberem quem fala na call.")
-    padrinho = ui.Label(text="Quem te chamou",
-                        component=ui.UserSelect(placeholder="Escolhe a pessoa", required=True))
-    horario = ui.Label(text="Horário que joga",
-                       component=ui.TextInput(max_length=80, placeholder="Ex.: de noite, depois das 20h"))
-    manda_bem = ui.Label(text="No que você manda bem", component=ui.Select(
-        placeholder="Pode marcar mais de um", min_values=1, max_values=4,
-        options=[discord.SelectOption(label=x) for x in ("Banco", "Base", "Tiro", "Carro")]))
+def respostas_de(ficha):
+    """O que a pessoa pôs na última ficha, pra ela só mudar o que mudou."""
+    return {"nick": ficha.title, "numero": (valor(ficha, ID) or "").strip("`"), "horario": valor(ficha, HORARIO),
+            "anos": valor(ficha, ANOS), "manda_bem": valor(ficha, MANDA_BEM)}
 
-    def __init__(self, convite=None):
+
+def conferir(respostas):
+    """Devolve (ID, anos, None) ou (None, None, o que tá errado)."""
+    numero = re.sub(r"[^0-9]", "", respostas["numero"])
+    anos = re.fullmatch(r"[^0-9]*([0-9][0-9.]*)[^0-9]*", respostas["anos"])  # aceita "41", "41 anos" e "1.204"
+    if not all(respostas.values()):
+        return None, None, "Ficou campo vazio."
+    if len(numero) < 8:
+        return None, None, "O ID do jogo é só número, com 8 ou mais."
+    if not anos:
+        return None, None, "Em \"Anos de prisão\", põe só o número."
+    return numero, int(anos[1].replace(".", "")), None
+
+
+class Ficha(ui.Modal, title="Ficha do clã"):  # o Discord só aceita 5 campos por formulário
+    nick = ui.Label(text="Nick no jogo", component=ui.TextInput(max_length=32),
+                    description="Igual tá no ROB RUN. Ele vira teu apelido aqui, junto do ID.")
+    numero = ui.Label(text=ID, component=ui.TextInput(min_length=8, max_length=20, placeholder="Ex.: 10482736"),
+                      description="O número de convidar pro grupo. Dá pra copiar no jogo e colar aqui.")
+    horario = ui.Label(text="Horário que joga",
+                       component=ui.TextInput(max_length=30, placeholder="Ex.: de noite, depois das 20h"))
+    anos = ui.Label(text=ANOS, component=ui.TextInput(max_length=15, placeholder="Ex.: 41"),
+                    description="Quantos você já pegou no jogo. Tá começando agora? Põe 0.")
+    manda_bem = ui.Label(text="No que você manda bem",
+                         component=ui.TextInput(max_length=40, placeholder="Ex.: trocar tiro e fugir de carro"))
+
+    def __init__(self, convite=None, antes=None):
+        """convite: a mensagem de boas-vindas, apagada depois da ficha. antes: o que já vem preenchido."""
         super().__init__()
-        self.convite = convite  # a mensagem de boas-vindas, apagada depois da ficha
+        self.convite = convite
+        for nome, texto in (antes or {}).items():
+            if texto:
+                campo = getattr(self, nome).component
+                campo.default = texto[:campo.max_length]
 
     async def on_submit(self, interacao):
-        membro, padrinho = interacao.user, self.padrinho.component.values[0]
-        nick = " ".join(self.nick.component.value.split())
-        erro = None
-        if not nick:
-            erro = "Faltou teu nick no jogo."
-        elif padrinho.id == membro.id or padrinho.bot:
-            erro = "Em \"Quem te chamou\", escolhe a pessoa do clã que te indicou."
+        respostas = {nome: " ".join(getattr(self, nome).component.value.split())
+                     for nome in ("nick", "numero", "horario", "anos", "manda_bem")}
+        numero, anos, erro = conferir(respostas)
         if erro:
-            await interacao.response.send_message(f"{erro} Clica no botão e preenche de novo.", ephemeral=True)
+            await interacao.response.send_message(f"{erro} O resto tá guardado, é só corrigir.", ephemeral=True,
+                                                  view=Corrigir(self.convite, respostas))
             return
+        membro = interacao.user
         canal = achar(interacao.guild.text_channels, CANAL)
         if canal is None:
             await interacao.response.send_message(f"Não achei o canal #{CANAL}.", ephemeral=True)
@@ -136,13 +170,18 @@ class Ficha(ui.Modal, title="Ficha do novato"):
         ficha = antiga.embeds[0] if antiga else discord.Embed(
             colour=VERDE if ja_e_do_cla else AMARELO,
             description=f"{membro.mention} é do clã." if ja_e_do_cla else f"{membro.mention} quer entrar no clã.")
-        ficha.title = nick
+        quem_chamou = valor(ficha, QUEM_CHAMOU)
+        ficha.title = respostas["nick"]
         ficha.set_thumbnail(url=membro.display_avatar.url).set_image(url=None).clear_fields()
-        ficha.add_field(name="Quem chamou", value=padrinho.mention)
-        ficha.add_field(name="Horário", value=self.horario.component.value)
-        ficha.add_field(name="Manda bem em", value=", ".join(self.manda_bem.component.values))
+        ficha.add_field(name=ID, value=f"`{numero}`")
+        ficha.add_field(name=ANOS, value=f"{anos:,}".replace(",", "."))
+        ficha.add_field(name=HORARIO, value=respostas["horario"])
+        ficha.add_field(name=MANDA_BEM, value=respostas["manda_bem"])
+        if quem_chamou:
+            ficha.add_field(name=QUEM_CHAMOU, value=quem_chamou)
 
-        apelido_ok = await trocar_apelido(membro, nick)
+        apelido = apelido_com_id(respostas["nick"], numero)
+        apelido_ok = await trocar_apelido(membro, apelido)
         imagem = await carteirinha(membro, ficha) if ja_e_do_cla else None
         if imagem:
             ficha.set_thumbnail(url=None).set_image(url=f"attachment://{imagem.filename}")
@@ -154,10 +193,13 @@ class Ficha(ui.Modal, title="Ficha do novato"):
         else:
             await canal.send(embed=ficha, view=botoes_da_ficha(membro.id))
 
-        bonito = discord.utils.escape_markdown(nick)
+        bonito = discord.utils.escape_markdown(apelido)
         resposta = "Ficha atualizada." if antiga else "Ficha enviada."
         if apelido_ok:
             resposta += f" Teu apelido aqui agora é **{bonito}**."
+        elif membro.id == interacao.guild.owner_id:
+            resposta += (f" Você é o dono do servidor, e nele o Discord não deixa bot mexer no apelido. Põe "
+                         f"**{bonito}** na mão: clica no nome do servidor e vai em Editar perfil do servidor.")
         else:
             resposta += (f" Só não consegui trocar teu apelido. Põe **{bonito}** você mesmo, "
                          "pra galera saber quem fala na call.")
@@ -165,7 +207,19 @@ class Ficha(ui.Modal, title="Ficha do novato"):
             resposta += " Agora é só se apresentar pro clã em call."
         await interacao.followup.send(resposta, ephemeral=True)
         if self.convite and not self.convite.pinned:
-            await self.convite.delete()
+            with contextlib.suppress(discord.NotFound):  # já tinha apagado numa ficha anterior
+                await self.convite.delete()
+
+
+class Corrigir(ui.View):
+    """Errou um campo: abre a ficha de novo com tudo que a pessoa já tinha escrito."""
+    def __init__(self, convite, respostas):
+        super().__init__(timeout=900)
+        self.convite, self.respostas = convite, respostas
+
+    @ui.button(label="Corrigir", style=discord.ButtonStyle.success)
+    async def corrigir(self, interacao, botao):
+        await interacao.response.send_modal(Ficha(self.convite, self.respostas))
 
 
 # ---------------------------------------------------------------- botões
@@ -175,7 +229,14 @@ class BotaoDaFicha(ui.Button):
                          custom_id=visual.BOTAO_DA_FICHA, emoji=emoji)
 
     async def callback(self, interacao):
-        await interacao.response.send_modal(Ficha(convite=interacao.message))
+        antes = {}
+        canal = achar(interacao.guild.text_channels, CANAL)
+        if canal:
+            # O Discord só espera 3 segundos. Se procurar a ficha antiga demorar, abre vazia mesmo.
+            with contextlib.suppress(asyncio.TimeoutError, discord.HTTPException):
+                if antiga := await asyncio.wait_for(ficha_de(interacao.user, canal), 1.5):
+                    antes = respostas_de(antiga.embeds[0])
+        await interacao.response.send_modal(Ficha(interacao.message, antes))
 
 
 class Liberar(ui.DynamicItem[ui.Button], template=r"onryu:liberar:(?P<novato>\d+)"):
@@ -197,8 +258,31 @@ class Liberar(ui.DynamicItem[ui.Button], template=r"onryu:liberar:(?P<novato>\d+
         return False
 
     async def callback(self, interacao):
+        await interacao.response.send_modal(Liberacao(self.novato_id, interacao.message))
+
+
+class Liberacao(ui.Modal, title="Liberar novato"):
+    pessoa = ui.Label(text="Quem chamou", component=ui.UserSelect(
+        placeholder="Escolhe a pessoa do clã", required=False, min_values=0),
+        description="Ela responde pela indicação até o próximo wipe. Não sabe? Deixa vazio.")
+
+    def __init__(self, novato_id, mensagem):
+        super().__init__()
+        self.novato_id, self.mensagem = novato_id, mensagem
+
+    async def on_submit(self, interacao):
         await interacao.response.defer()
         servidor = interacao.guild
+        quem = next(iter(self.pessoa.component.values), None)
+        if quem and (quem.bot or quem.id == self.novato_id):
+            await interacao.followup.send("Em \"Quem chamou\", escolhe outra pessoa do clã. Clica no botão de novo.",
+                                          ephemeral=True)
+            return
+        # Com o formulário aberto, outro da liderança pode ter liberado antes.
+        mensagem = await self.mensagem.channel.fetch_message(self.mensagem.id)
+        if not tem_botao(mensagem, f"onryu:liberar:{self.novato_id}"):
+            await interacao.followup.send("Outra pessoa da liderança já liberou.", ephemeral=True)
+            return
         lutador = achar(servidor.roles, CARGO_DE_MEMBRO)
         recruta = achar(servidor.roles, CARGO_DE_ENTRADA)
         if lutador is None:
@@ -220,19 +304,21 @@ class Liberar(ui.DynamicItem[ui.Button], template=r"onryu:liberar:(?P<novato>\d+
                 "em Configurações do servidor > Cargos.", ephemeral=True)
             return
 
-        ficha = interacao.message.embeds[0]
+        ficha = mensagem.embeds[0]
         ficha.colour = VERDE
         ficha.description = f"{membro.mention} é do clã."
-        ficha.set_footer(text=f"Liberado por {interacao.user.display_name}")
+        if quem and valor(ficha, QUEM_CHAMOU) is None:
+            ficha.add_field(name=QUEM_CHAMOU, value=quem.mention)
+        ficha.set_footer(text=f"Liberado por {separar_apelido(interacao.user)[0]}")
         ficha.timestamp = discord.utils.utcnow()
         await interacao.edit_original_response(embed=ficha, view=None)
 
         geral = achar(servidor.text_channels, CANAL_DO_ANUNCIO)
         if geral:
-            await geral.send(
-                f"{membro.mention} se apresentou em call e agora é {CARGO_DE_MEMBRO}. Quem chamou foi "
-                f"{valor(ficha, 'Quem chamou')}, que responde pela indicação até o próximo wipe.",
-                file=await carteirinha(membro, ficha))
+            texto = f"{membro.mention} se apresentou em call e agora é {CARGO_DE_MEMBRO}."
+            if chamou := valor(ficha, QUEM_CHAMOU):
+                texto += f" Quem chamou foi {chamou}, que responde pela indicação até o próximo wipe."
+            await geral.send(texto, file=await carteirinha(membro, ficha))
 
 
 def botoes_da_ficha(novato_id):

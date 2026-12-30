@@ -22,7 +22,7 @@ CREME, AREIA = (239, 228, 202), (186, 175, 149)
 AMARELO, OSSO = (255, 194, 14), (160, 151, 128)
 
 FOTO_X, FOTO_Y, FOTO_LADO = 226, 96, 295  # onde fica o buraco do olho
-MARGEM = 54
+MARGEM, DIREITA = 54, 1145  # DIREITA é onde o logo acaba
 NITIDEZ = 3  # desenha o nick maior e reduz, pra letra não serrilhar
 
 SEM_DESENHO = bytes(FONTE.getmask("\U0010FFFF"))
@@ -38,11 +38,12 @@ def tamanho_que_cabe(texto, largura, maior):
     return min(maior, int(100 * largura / max(FONTE.getlength(texto), 1)))
 
 
-def escrever(arte, x, base, texto, largura, maior, cor, menor=28):
+def escrever(arte, x, base, texto, largura, maior, cor, menor=28, lado="l"):
+    """lado: "l" começa em x, "r" termina em x."""
     while len(texto) > 1 and tamanho_que_cabe(texto, largura, maior) < menor:
         texto = texto.rstrip("…")[:-1].rstrip() + "…"
     fonte = FONTE.font_variant(size=tamanho_que_cabe(texto, largura, maior))
-    ImageDraw.Draw(arte).text((x, base), texto, cor, font=fonte, anchor="ls")
+    ImageDraw.Draw(arte).text((x, base), texto, cor, font=fonte, anchor=lado + "s")
 
 
 def escrever_nick(arte, nick, base):
@@ -87,8 +88,11 @@ def escrever_nick(arte, nick, base):
         arte.paste(camada, (MARGEM + x, base - chao), camada)
 
 
-def desenhar(foto, nick, manda_bem, quem_chamou):
-    """foto: bytes da imagem, ou None. Devolve os bytes do PNG."""
+def desenhar(foto, nick, manda_bem, coluna):
+    """foto: bytes da imagem, ou None. coluna: pares (rótulo, texto), de cima pra baixo, até 3.
+
+    Devolve os bytes do PNG.
+    """
     if foto:
         moldura = Image.open(IMAGENS / "carteirinha.png")
         arte = Image.new("RGB", moldura.size, AZUL)
@@ -100,10 +104,12 @@ def desenhar(foto, nick, manda_bem, quem_chamou):
         arte = Image.open(IMAGENS / "carteirinha-sem-foto.png").convert("RGB")
 
     escrever_nick(arte, nick, 652)
-    for x, largura, rotulo, texto in ((MARGEM, 590, "Manda bem em", manda_bem),
-                                      (700, 446, "Quem chamou", quem_chamou)):
-        escrever(arte, x, 716, rotulo, largura, 27, OSSO, menor=0)
-        escrever(arte, x, 764, texto, largura, 41, AMARELO)
+    escrever(arte, MARGEM, 716, "Manda bem em", 590, 27, OSSO, menor=0)
+    escrever(arte, MARGEM, 764, manda_bem, arte.width - 2 * MARGEM, 41, AMARELO)
+    for i, (rotulo, texto) in enumerate(coluna):  # embaixo do logo, alinhada pela direita dele
+        base = 372 + 70 * i
+        escrever(arte, DIREITA, base - 35, rotulo, 400, 21, OSSO, menor=0, lado="r")
+        escrever(arte, DIREITA, base, texto, 400, 34, AMARELO, menor=20, lado="r")
 
     saida = io.BytesIO()
     arte.save(saida, "PNG")
@@ -112,5 +118,6 @@ def desenhar(foto, nick, manda_bem, quem_chamou):
 
 if __name__ == "__main__":
     destino = PASTA / "carteirinha-exemplo.png"
-    destino.write_bytes(desenhar(None, "Teu nick aqui", "Banco e Tiro", "Quem te chamou"))
+    destino.write_bytes(desenhar(None, "Teu nick aqui", "trocar tiro e fugir de carro", [
+        ("ID no jogo", "10482736"), ("Anos de prisão", "41"), ("Horário", "de noite, depois das 20h")]))
     print(f"Pronto: {destino}")

@@ -15,7 +15,7 @@ from discord.ext import commands
 
 import visual
 from montar import chave
-from recursos.comum import achar, botoes, e_lideranca
+from recursos.comum import achar, botoes, e_lideranca, separar_apelido
 
 ENTRADA = "Criar call"  # o canal onde se entra pra criar; quem vê ele tá no estrutura.py
 ICONE = "🔊"
@@ -148,7 +148,7 @@ class Calls(commands.Cog):
         if membro.id in self.criando:  # entrou, saiu e entrou de novo antes de ficar pronta
             return
         self.criando.add(membro.id)
-        nome, call = f"Call de {membro.display_name}", None
+        nome, call = f"Call de {separar_apelido(membro)[0]}", None
         servidor = entrada.guild
         try:
             call = await servidor.create_voice_channel(
