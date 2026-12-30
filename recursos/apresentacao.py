@@ -24,7 +24,8 @@ import visual
 from estrutura import CANAIS
 from montar import chave, texto_do_canal
 from recursos.carteirinha import desenhar, limpar
-from recursos.comum import achar, cargos_de, com_ponto, e_lideranca, separar_apelido, tem_botao
+from recursos.comum import (Corrigir, achar, cargos_de, com_ponto, e_lideranca, separar_apelido,
+                            tem_botao)
 
 CANAL = "apresentação"
 CANAL_DO_ANUNCIO = "geral"
@@ -192,7 +193,7 @@ class Ficha(ui.Modal, title="Ficha do clã"):  # o Discord só aceita 5 campos p
         numero, anos, erro = conferir(respostas)
         if erro:
             await interacao.response.send_message(f"{erro} O resto tá guardado, é só corrigir.", ephemeral=True,
-                                                  view=Corrigir(self.convite, respostas))
+                                                  view=Corrigir(lambda: Ficha(self.convite, respostas)))
             return
         membro = interacao.user
         canal = achar(interacao.guild.text_channels, CANAL)
@@ -242,17 +243,6 @@ class Ficha(ui.Modal, title="Ficha do clã"):  # o Discord só aceita 5 campos p
         if self.convite and not self.convite.pinned:
             with contextlib.suppress(discord.NotFound):  # já tinha apagado numa ficha anterior
                 await self.convite.delete()
-
-
-class Corrigir(ui.View):
-    """Errou um campo: abre a ficha de novo com tudo que a pessoa já tinha escrito."""
-    def __init__(self, convite, respostas):
-        super().__init__(timeout=900)
-        self.convite, self.respostas = convite, respostas
-
-    @ui.button(label="Corrigir", style=discord.ButtonStyle.success)
-    async def corrigir(self, interacao, botao):
-        await interacao.response.send_modal(Ficha(self.convite, self.respostas))
 
 
 # ---------------------------------------------------------------- botões

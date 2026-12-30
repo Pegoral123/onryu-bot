@@ -4,6 +4,8 @@
 
 Deixa a janela aberta: ele só responde enquanto estiver rodando. Ctrl+C desliga.
 """
+import contextlib
+import ctypes
 import logging
 import os
 import sys
@@ -19,7 +21,7 @@ import montar
 from montar import PASTA
 
 # Função nova: cria o arquivo em recursos/ e põe o nome aqui.
-RECURSOS = ["recursos.apresentacao", "recursos.calls", "recursos.ids", "recursos.ranking"]
+RECURSOS = ["recursos.apresentacao", "recursos.calls", "recursos.ids", "recursos.ranking", "recursos.caixa"]
 
 BRASILIA = timezone(timedelta(hours=-3))  # hospedagem costuma rodar em outro fuso
 
@@ -77,7 +79,15 @@ class BotDoCla(commands.Bot):
             print("Pronto, visual aplicado.")
 
 
+def devolver_memoria():
+    """Faz a memória de cada imagem voltar pro sistema assim que ela é solta. Hospedagem grátis dá 100 MB."""
+    if sys.platform == "linux":
+        with contextlib.suppress(AttributeError, OSError):  # nem todo Linux tem esse ajuste
+            ctypes.CDLL(None).mallopt(-3, 128 * 1024)  # M_MMAP_THRESHOLD
+
+
 def main(vestir=False):
+    devolver_memoria()
     sys.stdout.reconfigure(line_buffering=True)  # senão o registro da hospedagem mostra os prints atrasados
     load_dotenv(PASTA / ".env")
     token = os.getenv("DISCORD_TOKEN", "").strip()

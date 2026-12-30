@@ -46,18 +46,18 @@ def escrever(arte, x, base, texto, largura, maior, cor, menor=28, lado="l"):
     ImageDraw.Draw(arte).text((x, base), texto, cor, font=fonte, anchor=lado + "s")
 
 
-def escrever_nick(arte, nick, base, largura=None):
+def escrever_nick(arte, nick, base, largura=None, esquerda=MARGEM, maior=152):
     """Do creme pro areia, letra por letra, com o corte na diagonal do letreiro do clã.
 
     Cada letra tem a própria camada: com o nick inteiro numa só, o desenho passava de 30 MB,
     e hospedagem grátis dá 100 MB pro bot todo.
     """
-    tamanho = tamanho_que_cabe(nick, largura or arte.width - 2 * MARGEM, 152)
+    tamanho = tamanho_que_cabe(nick, largura or arte.width - 2 * MARGEM, maior)
     fonte = FONTE.font_variant(size=tamanho * NITIDEZ)
     # Espaço vazio à esquerda da primeira letra: some, pra ela alinhar com o texto de baixo.
     tinta = fonte.getmask(nick[0]).getbbox() or (0,)
-    esquerda = fonte.getbbox(nick[0], anchor="ls")[0] + tinta[0]
-    fins = [fonte.getlength(nick[:i + 1]) - esquerda for i in range(len(nick))]
+    vazio = fonte.getbbox(nick[0], anchor="ls")[0] + tinta[0]
+    fins = [fonte.getlength(nick[:i + 1]) - vazio for i in range(len(nick))]
     # Passa entre duas letras, perto do fim, pra não atrapalhar a leitura.
     corte = min(fins[:-1], key=lambda x: abs(x - fins[-1] * 0.8)) if len(nick) > 3 else None
     chao, sobra = round(tamanho * 1.2), tamanho // 4
@@ -85,7 +85,7 @@ def escrever_nick(arte, nick, base, largura=None):
             caneta.polygon(faixa(-fresta / 2, fresta / 2), CREME + (0,))
 
         camada = camada.resize((camada.width // NITIDEZ, camada.height // NITIDEZ), Image.Resampling.LANCZOS)
-        arte.paste(camada, (MARGEM + x, base - chao), camada)
+        arte.paste(camada, (esquerda + x, base - chao), camada)
 
 
 def olho(foto):

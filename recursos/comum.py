@@ -1,6 +1,9 @@
 """O que mais de um recurso usa: achar canal e cargo pelo nome, saber quem é da liderança, ler botão de mensagem."""
 import re
 
+import discord
+from discord import ui
+
 from montar import chave
 
 LIDERANCA = ("Oficial", "Líder")
@@ -39,3 +42,17 @@ def botoes(componentes):
 
 def tem_botao(mensagem, custom_id):
     return custom_id in botoes(mensagem.components)
+
+
+class Corrigir(ui.View):
+    """Formulário com erro fecha. Este botão abre ele de novo, com o que a pessoa já tinha escrito.
+
+    refazer: função que devolve o formulário já preenchido.
+    """
+    def __init__(self, refazer):
+        super().__init__(timeout=900)
+        self.refazer = refazer
+
+    @ui.button(label="Corrigir", style=discord.ButtonStyle.success)
+    async def corrigir(self, interacao, botao):
+        await interacao.response.send_modal(self.refazer())
