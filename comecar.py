@@ -142,8 +142,8 @@ async def montar_servidor(cliente, servidor):
     if not montar.tem_novidade(plano):
         print(f"\n{servidor.name} já tá montado e com o visual em dia.")
         return False
-    montagem = montar.falta_criar(plano)
-    print("\n3. A montagem" if montagem else "\nTem novidade pro servidor")
+    primeira = not montar.REGISTRO.exists()
+    print("\n3. A montagem" if primeira else "\nTem novidade pro servidor")
     montar.mostrar_plano(servidor, plano)
     if fabrica:
         print("- apaga os canais que o Discord criou sozinho: " + ", ".join(c.name for c in fabrica))
@@ -159,17 +159,17 @@ async def montar_servidor(cliente, servidor):
             input("   Pronto? Dá Enter. ")
             servidor = await cliente.fetch_guild(servidor.id)
     if input(f"\nDigita SIM pra aplicar em {servidor.name}: ").strip().upper() != "SIM":
-        if montagem:
+        if primeira:
             raise Parar("Nada mudou no servidor. Abre de novo quando quiser.")
         print("Beleza, o servidor fica como tá.")
         return False
     for canal in fabrica:
         await canal.delete(reason=montar.MOTIVO)
     await montar.criar(cliente, servidor, plano, trocar_icone=servidor.icon is None)
-    if montagem:
+    if primeira:
         print("\nServidor montado. Quem já é do clã precisa do cargo Lutador, "
               "senão não vê #ação, #caixa e os trios.")
-    return True
+    return montar.tem_visual(plano)
 
 
 async def guiar():

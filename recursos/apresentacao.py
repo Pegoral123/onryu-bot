@@ -22,45 +22,20 @@ import visual
 from estrutura import CANAIS
 from montar import chave, texto_do_canal
 from recursos.carteirinha import desenhar, limpar
+from recursos.comum import achar, cargos_de, e_lideranca, tem_botao
 
 CANAL = "apresentação"
 CANAL_DO_ANUNCIO = "geral"
 CARGO_DE_ENTRADA = "Recruta"
 CARGO_DE_MEMBRO = "Lutador"
-LIDERANCA = ("Oficial", "Líder")
 
 AMARELO, VERDE = visual.AMARELO, visual.VERDE
 
 log = logging.getLogger("onryu")
 
 
-def achar(itens, nome):
-    return next((i for i in itens if chave(i.name) == chave(nome)), None)
-
-
-def cargos_de(membro):
-    return {chave(cargo.name) for cargo in membro.roles}
-
-
-def e_lideranca(membro):
-    return (membro.guild_permissions.manage_guild
-            or any(chave(nome) in cargos_de(membro) for nome in LIDERANCA))
-
-
 def e_membro(membro):
     return chave(CARGO_DE_MEMBRO) in cargos_de(membro) or e_lideranca(membro)
-
-
-def botoes(componentes):
-    """Os custom_id de todos os botões, mesmo dentro de caixa."""
-    for item in componentes:
-        if getattr(item, "custom_id", None):
-            yield item.custom_id
-        yield from botoes(getattr(item, "children", []))
-
-
-def tem_botao(mensagem, custom_id):
-    return custom_id in botoes(mensagem.components)
 
 
 async def ficha_de(membro, canal):

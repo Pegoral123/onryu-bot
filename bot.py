@@ -17,7 +17,7 @@ import montar
 from montar import PASTA
 
 # Função nova: cria o arquivo em recursos/ e põe o nome aqui.
-RECURSOS = ["recursos.apresentacao"]
+RECURSOS = ["recursos.apresentacao", "recursos.calls"]
 
 
 log = logging.getLogger("onryu")
@@ -28,7 +28,7 @@ class BotDoCla(commands.Bot):
         super().__init__(
             command_prefix=commands.when_mentioned,
             help_command=None,
-            intents=discord.Intents(guilds=True, members=True, expressions=True),
+            intents=discord.Intents(guilds=True, members=True, expressions=True, voice_states=True),
             allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True),
             activity=discord.CustomActivity(name="De olho em quem entra"),
         )

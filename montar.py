@@ -80,6 +80,7 @@ def sobrescritas(canal, cargos, todos, bot):
         regras[todos].update(view_channel=False)
         if voz:
             regras[todos].update(connect=False)
+            regras[bot].update(connect=True)  # sem isso ele não consegue mover ninguém de lá
         for nome in de_cargo_pra_cima(canal["ve"]):
             liberado = {"view_channel": True}
             if voz:
@@ -216,8 +217,12 @@ def falta_criar(plano):
     return any(not existe for grupo in ("cargos", "blocos", "canais") for _, existe in plano[grupo])
 
 
+def tem_visual(plano):
+    return any(plano[x] for x in ("nomes", "cores", "emojis", "paginas"))
+
+
 def tem_novidade(plano):
-    return falta_criar(plano) or any(plano[x] for x in ("nomes", "cores", "emojis", "paginas"))
+    return falta_criar(plano) or tem_visual(plano)
 
 
 def mostrar_plano(servidor, plano):

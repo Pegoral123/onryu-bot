@@ -72,6 +72,8 @@ CANAIS = [
     {"bloco": "Voz", "nome": "Trio 2", "icone": "🟢", "voz": True, "ve": "Lutador", "limite": 3},
     {"bloco": "Voz", "nome": "Trio 3", "icone": "🔵", "voz": True, "ve": "Lutador", "limite": 3},
     {"bloco": "Voz", "nome": "Guerra", "icone": "⚔️", "voz": True, "ve": "Lutador", "limite": 12},
+    # Quem entra aqui ganha uma call na hora (ver recursos/calls.py). Elas nascem logo embaixo.
+    {"bloco": "Voz", "nome": "Criar call", "icone": "➕", "voz": True, "ve": "Lutador"},
 
     # --- Liderança
     {"bloco": "Liderança", "nome": "liderança", "icone": "👑", "ve": "Oficial", "escreve": "Oficial",
