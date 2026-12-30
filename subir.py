@@ -17,12 +17,13 @@ from dotenv import dotenv_values, set_key
 import montar
 from comecar import ENV, HOSPEDADO, abrir, token_serve
 from montar import PASTA, Parar
+from recursos.atualizacoes import SemTraducao, chamar_deepl
 
 API = "https://api.discloud.app/v2"  # https://docs.discloud.com/api-and-sdks/api-overview
 PAINEL = "https://discloud.com/dashboard"
 NOME = dotenv_values(PASTA / "discloud.config")["NAME"]  # é por ele que se acha o bot na conta
 
-# O que o bot usa lá. O resto da pasta (chave da conta, .bat, montagem.json) não sai do PC.
+# O que o bot usa lá. O resto da pasta (chave da Discloud, .bat, montagem.json) não sai do PC.
 VAI = ["discloud.config", "requirements.txt", "bot.py", "estrutura.py", "montar.py", "visual.py",
        "recursos", "textos", "imagens", "fontes"]
 
@@ -87,6 +88,34 @@ async def entrar(sessao):
     print("   Chave certa. Guardei no .env, só no teu PC.")
 
 
+async def chave_do_deepl():
+    """A chave que traduz as notas do jogo. Pergunta uma vez só, e dá pra pular."""
+    chave = dotenv_values(ENV).get("DEEPL_KEY")
+    if chave is not None:  # vazia quer dizer que já perguntei e a resposta foi não
+        return chave.strip()
+    print("\nTradução das atualizações do jogo (opcional)\n"
+          "   O bot posta as notas do ROB RUN no #atualizações. Pra sair em português, ele usa o DeepL:\n"
+          "   - cria a conta no plano Developer, que é grátis: https://www.deepl.com/pro#api\n"
+          "   - copia a chave: https://www.deepl.com/your-account/keys\n"
+          "   Não quer agora? Só dá Enter, que a nota sai em inglês.")
+    # Uma sessão só pra ele: a outra leva a chave da Discloud em toda chamada.
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as sessao:
+        while chave := "".join(getpass("   Cola a chave aqui e dá Enter (ela não aparece na tela): ").split()):
+            try:
+                await chamar_deepl(sessao, chave, "/v2/usage")
+            except SemTraducao as erro:
+                if erro.codigo == 403:
+                    print("   O DeepL recusou. Copia a chave de novo, ou só dá Enter pra deixar pra depois.")
+                    continue
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                print("   Não consegui falar com o DeepL agora. Guardei a chave sem conferir.")
+            break
+    set_key(ENV, "DEEPL_KEY", chave, quote_mode="never")
+    print("   Guardei no .env. Ela vai pra Discloud junto com o bot, que é quem traduz." if chave else
+          "   Beleza, em inglês. Pra mudar depois, apaga a linha DEEPL_KEY do .env e abre o subir.bat de novo.")
+    return chave
+
+
 async def achar_bot(sessao):
     """O id do bot na conta, se ele já subiu antes."""
     if not (await pedir(sessao, "GET", "/user"))["user"]["apps"]:
@@ -96,8 +125,8 @@ async def achar_bot(sessao):
 
 
 # ---------------------------------------------------------------- envio
-def empacotar(token):
-    """O zip do bot. O .env vai junto só com o token dele, que é de onde o bot lê."""
+def empacotar(token, deepl=""):
+    """O zip do bot. O .env vai junto só com o que o bot lê: o token dele e a chave da tradução, se tiver."""
     saida = io.BytesIO()
     with zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED) as pacote:
         for nome in VAI:
@@ -106,7 +135,7 @@ def empacotar(token):
                     pacote.write(arquivo, arquivo.relative_to(PASTA).as_posix())
         env = zipfile.ZipInfo(".env")
         env.external_attr = 0o644 << 16  # sem isso ele chega lá trancado pro dono do arquivo
-        pacote.writestr(env, f"DISCORD_TOKEN={token}\n")
+        pacote.writestr(env, f"DISCORD_TOKEN={token}\n" + (f"DEEPL_KEY={deepl}\n" if deepl else ""))
     return saida.getvalue()
 
 
@@ -146,13 +175,14 @@ async def esperar_ligar(sessao, bot, antes):
 async def subir(token):
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=900)) as sessao:
         await entrar(sessao)
+        deepl = await chave_do_deepl()
         bot = await achar_bot(sessao)
         antes = ultima_vez(await registro(sessao, bot)) if bot else None
         print("\nMandando o bot. Pode levar uns minutos, porque eles instalam tudo por lá...")
         if bot:
-            await pedir(sessao, "PUT", f"/app/{bot}/commit", empacotar(token))
+            await pedir(sessao, "PUT", f"/app/{bot}/commit", empacotar(token, deepl))
         else:
-            bot = (await pedir(sessao, "POST", "/upload", empacotar(token)))["app"]["id"]
+            bot = (await pedir(sessao, "POST", "/upload", empacotar(token, deepl)))["app"]["id"]
         ligou = await esperar_ligar(sessao, bot, antes)
         return ligou, (await pedir(sessao, "GET", f"/app/{bot}/status"))["apps"]["memory"]
 

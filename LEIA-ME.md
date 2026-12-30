@@ -29,7 +29,7 @@ Fecha a janela do `onryu.bat` e dá dois cliques no `subir.bat`. Na primeira vez
 
 O plano grátis dá 100 MB de memória. O bot usa uns 40 MB parado e chega perto de 60 MB desenhando carteirinha. Ele desenha uma de cada vez, porque três juntas passavam do limite. Nome, memória e versão do Python ficam no `discloud.config`.
 
-O token do bot vai dentro do envio, num `.env` só com ele. A chave da conta fica no `.env` do teu PC e não sobe.
+O token do bot vai dentro do envio, junto com a chave do DeepL, se tiver. A chave da Discloud fica no `.env` do teu PC e não sobe.
 
 ## Mudar o visual e os textos
 
@@ -111,9 +111,13 @@ O que ele faz:
   - **Registrar venda** (qualquer um do clã): põe o total, marca quem participou e, se tiver, o print. O bot separa os 20%, divide o resto igual e posta o recibo. Se a divisão não for exata, o que sobra fica pro clã.
   - **Cancelar venda**, embaixo do recibo: quem registrou ou a liderança. A parte do clã sai do saldo.
   - **Mexer no saldo** (liderança): lança gasto, entrada, ou acerta o valor. É por ele que se põe o saldo de hoje e se zera no wipe.
+- No **#atualizações** ele avisa quando o ROB RUN atualiza. De 15 em 15 minutos olha a página do jogo na Steam e, se saiu update ou hotfix, posta o que mudou com o link da nota original. Não marca ninguém, e prêmio ou promoção fica de fora.
+  - **Pra sair em português** ele usa o DeepL, que tem plano grátis (Developer: 1 milhão de letras no total, e as notas gastam umas 10 mil por mês). O `subir.bat` pede a chave uma vez.
+  - **Sem a chave**, ou se o DeepL falhar, a nota sai em inglês. Quando a tradução funcionar, ele troca na mesma mensagem.
 - Quem entra em **➕・Criar call** ganha uma call na hora, e ela some quando esvazia. No chat dela tem o botão **Nome e limite**. O dono também muda pela engrenagem do canal.
 
-O saldo não fica em banco de dados: é o último valor escrito pelo bot no #caixa, como num extrato. Por isso, não apaga as mensagens dele lá. Os 20% e o preço de cada disputa se mudam no começo do `recursos/caixa.py`.
+O saldo não fica em banco de dados: é o último valor escrito pelo bot no #caixa, como num extrato. Por isso, não apaga as mensagens dele lá. Os 20% e o preço de cada disputa se mudam no começo do `recursos/caixa.py`. De quanto em quanto tempo ele olha a Steam, no começo do `recursos/atualizacoes.py`.
+
 O Criar call só funciona com o bot ligado: com ele desligado, é um canal de voz comum. As calls que já existem continuam, e quando ele religa apaga as que ficaram vazias. Quem pode usar é o `ve` do canal no `estrutura.py`, e as opções de limite estão no começo do `recursos/calls.py`.
 
 Pra ver um exemplo sem ligar o bot, roda `python -m recursos.carteirinha` ou `python -m recursos.ranking`. O título do ranking, "Ficha suja", se muda no `recursos/ranking.py`. A fonte dela é a Dela Gothic One, livre pra usar (licença em `fontes/OFL.txt`).
@@ -127,6 +131,7 @@ Pra dar uma função nova ao bot, cria um arquivo em `recursos` e põe o nome na
 - **"O aplicativo não respondeu"**: o bot tá desligado. Abre o `onryu.bat` e deixa a janela aberta (ou, se ele roda na Discloud, abre o `subir.bat`). Trocar o nome ou a foto do bot não causa isso.
 - **O bot não troca o apelido**: liga **Gerenciar apelidos** no cargo dele e deixa esse cargo acima dos outros. No dono do servidor o Discord nunca deixa: ele troca o próprio na mão.
 - **O `/ids`, o `/ranking` ou o `/caixa` não aparece**: fecha e abre o Discord. Se continuar, olha o registro no painel da Discloud, que o bot diz por que não entrou.
+- **Não saiu nada no #atualizações**: quem cria o canal é o `onryu.bat`. Se ele já existe, olha o registro no painel da Discloud, que o bot escreve lá se a Steam ou o DeepL recusar.
 - **O Criar call não cria**: o bot tá desligado, ou o cargo dele não tem **Gerenciar canais**, **Mover membros** e **Conectar**. A janela do bot (ou o registro no painel da Discloud) diz qual foi o caso.
 - **O bot não troca o cargo**: em Configurações do servidor > Cargos, o cargo do bot tem que estar acima de Recruta e Lutador.
 - **"exige 2FA"**: o servidor pede verificação em duas etapas de quem modera. Ativa na conta que criou o bot.

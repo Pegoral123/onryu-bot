@@ -1,5 +1,6 @@
 """O que mais de um recurso usa: achar canal e cargo pelo nome, saber quem é da liderança, ler botão de mensagem."""
 import re
+from datetime import timedelta, timezone
 
 import discord
 from discord import ui
@@ -7,6 +8,7 @@ from discord import ui
 from montar import chave
 
 LIDERANCA = ("Oficial", "Líder")
+BRASILIA = timezone(timedelta(hours=-3))  # hospedagem costuma rodar em outro fuso
 
 
 def achar(itens, nome):

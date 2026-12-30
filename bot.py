@@ -10,7 +10,7 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import aiohttp
 import discord
@@ -19,11 +19,11 @@ from dotenv import load_dotenv
 
 import montar
 from montar import PASTA
+from recursos.comum import BRASILIA
 
 # Função nova: cria o arquivo em recursos/ e põe o nome aqui.
-RECURSOS = ["recursos.apresentacao", "recursos.calls", "recursos.ids", "recursos.ranking", "recursos.caixa"]
-
-BRASILIA = timezone(timedelta(hours=-3))  # hospedagem costuma rodar em outro fuso
+RECURSOS = ["recursos.apresentacao", "recursos.calls", "recursos.ids", "recursos.ranking", "recursos.caixa",
+            "recursos.atualizacoes"]
 
 log = logging.getLogger("onryu")
 

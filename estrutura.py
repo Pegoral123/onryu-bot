@@ -50,6 +50,9 @@ CANAIS = [
     {"bloco": "Começo", "nome": "apresentação", "icone": "🪪", "ve": "todos", "escreve": "todos",
      "topico": "Novato preenche a ficha aqui antes da call.",
      "faixa": "apresentacao.gif", "texto": "ficha.md", "ficha": True, "fixar": True},
+    {"bloco": "Começo", "nome": "atualizações", "icone": "🛠️", "ve": "todos", "escreve": "Líder",
+     "topico": "O que mudou no ROB RUN, direto da Steam.",
+     "faixa": "atualizacoes.gif", "texto": "atualizacoes.md"},
 
     # --- Clã
     {"bloco": "Clã", "nome": "geral", "icone": "💬", "ve": "todos", "escreve": "todos",
