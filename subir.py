@@ -1,187 +1,158 @@
-"""Sobe o bot pro Railway, pra ele ficar ligado sem este PC. No Windows, é só abrir o subir.bat.
+"""Sobe o bot pra Discloud, pra ele ficar ligado sem este PC. No Windows, é só abrir o subir.bat.
 
-Só para no login, que é teu. Mudou o código do bot? Abre de novo, que a versão nova vai pro mesmo lugar.
+Só para na primeira vez, pra você colar a chave da tua conta. Mudou o código do bot? Abre de novo,
+que a versão nova entra no lugar da antiga.
 """
 import asyncio
+import contextlib
 import datetime
-import hashlib
 import io
-import json
-import os
-import shutil
-import subprocess
-import sys
-import tarfile
-import time
-import urllib.request
+import zipfile
+from getpass import getpass
 
-from dotenv import dotenv_values
+import aiohttp
+from dotenv import dotenv_values, set_key
 
 import montar
 from comecar import ENV, HOSPEDADO, abrir, token_serve
 from montar import PASTA, Parar
 
-NOME = "onryu-bot"  # do projeto e do serviço lá no Railway
-PLANOS = "https://railway.com/workspace/plans"
+API = "https://api.discloud.app/v2"  # https://docs.discloud.com/api-and-sdks/api-overview
+PAINEL = "https://discloud.com/dashboard"
+NOME = dotenv_values(PASTA / "discloud.config")["NAME"]  # é por ele que se acha o bot na conta
 
-# A ferramenta oficial do Railway, sempre nesta versão, que é a que foi testada com este script.
-VERSAO = "5.91.2"
-ENDERECO = ("https://github.com/railwayapp/cli/releases/download/"
-            f"v{VERSAO}/railway-v{VERSAO}-x86_64-pc-windows-gnu.tar.gz")
-SHA256 = "c60a90e14a9959d0ddd8312fd9d75c4c5d38dc2163aec403c83c486c25382f73"
-
-ACABOU = {"SUCCESS", "FAILED", "CRASHED", "REMOVED", "SKIPPED"}
+# O que o bot usa lá. O resto da pasta (chave da conta, .bat, montagem.json) não sai do PC.
+VAI = ["discloud.config", "requirements.txt", "bot.py", "estrutura.py", "montar.py", "visual.py",
+       "recursos", "textos", "imagens", "fontes"]
 
 
-# ---------------------------------------------------------------- a ferramenta
-def baixar_ferramenta():
-    """O caminho do railway. Fora do Windows, usa o que já estiver instalado."""
-    if sys.platform != "win32":
-        achado = shutil.which("railway")
-        if not achado:
-            raise Parar("Instala a ferramenta do Railway primeiro: https://docs.railway.com/guides/cli")
-        return achado
-    exe = PASTA / ".venv" / "railway" / f"railway-{VERSAO}.exe"
-    if not exe.exists():
-        print("Baixando a ferramenta oficial do Railway (8 MB)...")
-        exe.parent.mkdir(exist_ok=True)
-        exe.write_bytes(extrair(ENDERECO))
-    return str(exe)
+class Recusa(Parar):
+    """A Discloud respondeu que não."""
+    def __init__(self, codigo, frase):
+        super().__init__(f"A Discloud não aceitou ({codigo}): {frase}")
+        self.codigo = codigo
 
 
-def extrair(endereco):
-    """Baixa o pacote, confere se é mesmo o oficial e devolve o railway.exe que tá dentro."""
-    try:
-        with urllib.request.urlopen(endereco, timeout=60) as resposta:
-            pacote = resposta.read()
-    except OSError as erro:
-        raise Parar(f"Não consegui baixar a ferramenta do Railway ({erro}). Confere a internet.") from None
-    if hashlib.sha256(pacote).hexdigest() != SHA256:
-        raise Parar("O arquivo que veio não é o oficial do Railway, então não vou usar. Tenta de novo mais tarde.")
-    with tarfile.open(fileobj=io.BytesIO(pacote)) as tar:
-        return tar.extractfile("railway.exe").read()
-
-
-def chamar(exe, *args, entrada=None, na_tela=False):
-    """Roda um comando do Railway. na_tela deixa ele conversar com você (login, escolher conta)."""
-    opcoes = {}
-    if not na_tela:
-        opcoes = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace"}
-        opcoes |= {"input": entrada} if entrada is not None else {"stdin": subprocess.DEVNULL}
-    return subprocess.run([exe, *args], cwd=PASTA, env=os.environ | {"RAILWAY_NO_AUTO_UPDATE": "1"}, **opcoes)
-
-
-def exigir(fim, frase):
-    """Para com a explicação do próprio Railway se o comando não deu certo."""
-    if fim.returncode != 0:
-        raise Parar(f"{frase} O Railway respondeu:\n{(fim.stderr or fim.stdout).strip()}")
-    return fim.stdout
-
-
-# ---------------------------------------------------------------- conta, projeto e serviço
-def entrar(exe):
-    if chamar(exe, "whoami").returncode == 0:
-        return
-    print("\nLogin no Railway\n"
-          "   Ele vai abrir no navegador. Se for criar conta, usa a do GitHub: sem ela, o Railway\n"
-          "   limita a rede do plano grátis. Depois volta aqui.\n")
-    if chamar(exe, "login", na_tela=True).returncode != 0:
-        raise Parar("O login não terminou. Abre o subir.bat de novo.")
-
-
-def achar_servico(exe):
-    servicos = json.loads(exigir(chamar(exe, "service", "list", "--json"), "Não consegui ler o projeto."))
-    return next((s for s in servicos if s["name"] == NOME), None)
-
-
-def criar_projeto(exe):
-    print("\nCriando o projeto no Railway")
+async def pedir(sessao, metodo, caminho, pacote=None):
+    """Uma chamada na API deles. Devolve a resposta, ou para com a explicação."""
     while True:
-        fim = chamar(exe, "init", "--name", NOME, "--json")
-        if fim.returncode == 0:
-            return
-        if "select a plan" not in fim.stderr:
+        corpo = None
+        if pacote:
+            corpo = aiohttp.FormData()
+            corpo.add_field("file", pacote, filename="onryu.zip", content_type="application/zip")
+        try:
+            async with sessao.request(metodo, API + caminho, data=corpo) as resposta:
+                if resposta.status == 429:  # pedido demais: eles dizem quantos segundos esperar
+                    await asyncio.sleep(min(int(resposta.headers.get("ratelimit-reset") or 30), 60) + 1)
+                    continue
+                dados = await resposta.json(content_type=None) or {}
+        except aiohttp.ClientConnectionError:
+            raise Parar("Não consegui falar com a Discloud. Confere a internet.") from None
+        except (ValueError, asyncio.TimeoutError):
+            raise Parar("A Discloud não respondeu direito. Espera uns minutos e abre o subir.bat de novo.") from None
+        if dados.get("status") != "ok":
+            raise Recusa(resposta.status, "\n".join(filter(None, [dados.get("message"), dados.get("logs")])))
+        return dados
+
+
+# ---------------------------------------------------------------- conta
+async def chave_serve(sessao, chave):
+    sessao.headers["api-token"] = chave
+    try:
+        await pedir(sessao, "GET", "/user")
+    except Recusa as erro:
+        if erro.codigo == 401:
+            return False
+        raise
+    return True
+
+
+async def entrar(sessao):
+    """Usa a chave do .env. Se não tiver ou não valer mais, pede uma e guarda lá."""
+    chave = dotenv_values(ENV).get("DISCLOUD_TOKEN")
+    if chave and await chave_serve(sessao, chave):
+        return
+    print("\nA chave da tua conta na Discloud\n"
+          "   Tô abrindo o painel deles. Lá:\n"
+          "   - entra na tua conta, ou cria uma;\n"
+          "   - no menu da esquerda, abre Ferramentas, clica em Chaves de API e copia a chave.")
+    abrir(PAINEL)
+    while True:
+        chave = "".join(getpass("   Cola a chave aqui e dá Enter (ela não aparece na tela): ").split())
+        if chave and await chave_serve(sessao, chave):
             break
-        print("\n   O período de teste da tua conta venceu e ela tá sem plano. Vou abrir a página de planos:\n"
-              "   - pra ficar de graça, desce até o fim da página e clica em Downgrade to Free;\n"
-              "   - se essa opção não aparecer, o Railway só libera no Hobby, que é pago (US$ 5 por mês).")
-        abrir(PLANOS)
-        input("   Escolheu? Dá Enter. Pra deixar pra depois, é só fechar a janela. ")
-
-    if "multiple workspaces" in fim.stderr:  # tem mais de uma conta ou equipe: ele pergunta em qual
-        print()
-        if chamar(exe, "init", "--name", NOME, na_tela=True).returncode == 0:
-            return
-        raise Parar("O Railway não deixou criar o projeto. O motivo tá aí em cima.")
-    # O plano grátis só aceita um projeto. Se já tem um, o bot entra nele.
-    lista = chamar(exe, "list", "--json")
-    if lista.returncode == 0 and any(not p.get("deletedAt") for p in json.loads(lista.stdout)):
-        print("\n   O Railway não deixou criar um projeto novo. Escolhe um dos teus, que o bot entra como mais\n"
-              "   um serviço dentro dele, sem mexer no que já tem.\n")
-        if chamar(exe, "link", na_tela=True).returncode == 0:
-            return
-    exigir(fim, "Não consegui criar o projeto.")
+        print("   A Discloud recusou. Copia a chave de novo e cola aqui.")
+    set_key(ENV, "DISCLOUD_TOKEN", chave, quote_mode="never")
+    print("   Chave certa. Guardei no .env, só no teu PC.")
 
 
-def preparar_projeto(exe):
-    """Liga esta pasta a um projeto do Railway e cria o serviço do bot, se ainda não tiver."""
-    fim = chamar(exe, "status", "--json")
-    if fim.returncode != 0:
-        if "railway link" not in fim.stderr:  # não é falta de projeto: é internet ou o Railway fora
-            exigir(fim, "Não consegui ler o projeto.")
-        criar_projeto(exe)
-    if not achar_servico(exe):
-        exigir(chamar(exe, "add", "--service", NOME, "--json"), "Não consegui criar o serviço do bot.")
-
-
-def mandar_token(exe, token):
-    # Vai pela entrada, e não escrito no comando, pra não ficar exposto na lista de programas do PC.
-    exigir(chamar(exe, "variable", "set", "DISCORD_TOKEN", "--stdin", "--service", NOME, "--skip-deploys",
-                  entrada=token), "Não consegui guardar o token no projeto.")
+async def achar_bot(sessao):
+    """O id do bot na conta, se ele já subiu antes."""
+    if not (await pedir(sessao, "GET", "/user"))["user"]["apps"]:
+        return None
+    apps = (await pedir(sessao, "GET", "/app/all"))["apps"]
+    return next((app["id"] for app in apps if app["name"] == NOME), None)
 
 
 # ---------------------------------------------------------------- envio
-def enviar(exe):
-    """Manda o código e espera ficar no ar. Devolve o id do envio e como ele acabou."""
-    print("\nMandando o código", end="", flush=True)
-    fim = chamar(exe, "up", "--service", NOME, "--detach", "--json")
-    if fim.returncode != 0:
-        print()
-        return None, (fim.stderr or fim.stdout).strip()
-    envio, servico = json.loads(fim.stdout)["deploymentId"], {}
-    for _ in range(180):  # 15 minutos
-        servico = achar_servico(exe) or {}
-        if servico.get("deploymentId") == envio and servico.get("status") in ACABOU:
-            break
+def empacotar(token):
+    """O zip do bot. O .env vai junto só com o token dele, que é de onde o bot lê."""
+    saida = io.BytesIO()
+    with zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED) as pacote:
+        for nome in VAI:
+            for arquivo in [PASTA / nome, *(PASTA / nome).rglob("*")]:
+                if arquivo.is_file() and "__pycache__" not in arquivo.parts:
+                    pacote.write(arquivo, arquivo.relative_to(PASTA).as_posix())
+        env = zipfile.ZipInfo(".env")
+        env.external_attr = 0o644 << 16  # sem isso ele chega lá trancado pro dono do arquivo
+        pacote.writestr(env, f"DISCORD_TOKEN={token}\n")
+    return saida.getvalue()
+
+
+async def registro(sessao, bot):
+    """O que o bot escreveu por lá. Vazio se ainda não tem nada."""
+    with contextlib.suppress(Recusa):
+        return (await pedir(sessao, "GET", f"/app/{bot}/logs"))["apps"]["terminal"]["big"] or ""
+    return ""
+
+
+def ultima_vez(texto):
+    """A última linha em que o bot disse que ligou."""
+    return next((linha.strip() for linha in reversed(texto.splitlines()) if "ligado em:" in linha), None)
+
+
+async def esperar_ligar(sessao, bot, antes):
+    """Espera o bot dizer que ligou, numa linha diferente da que já tava lá."""
+    print("Esperando ele ligar", end="", flush=True)
+    texto = ""
+    for volta in range(36):  # 3 minutos
+        texto = await registro(sessao, bot)
+        if ultima_vez(texto) not in (None, antes):
+            print()
+            return ultima_vez(texto)
+        if volta == 4 and not (await pedir(sessao, "GET", f"/app/{bot}"))["apps"]["online"]:
+            with contextlib.suppress(Recusa):  # tava desligado antes do envio
+                await pedir(sessao, "PUT", f"/app/{bot}/start")
         print(".", end="", flush=True)
-        time.sleep(5)
-    print()
-    return envio, servico.get("status")
+        await asyncio.sleep(5)
+    print("\n\nO que o bot escreveu por lá:\n" + ("\n".join(texto.splitlines()[-15:]) or "   (nada)"))
+    if (await pedir(sessao, "GET", f"/app/{bot}"))["apps"]["ramKilled"]:
+        raise Parar("A Discloud desligou o bot porque ele passou do limite de memória do plano.")
+    raise Parar(f"O código subiu, mas o bot não disse que ligou. Dá uma olhada no painel: {PAINEL}")
 
 
-def ligar_serverless(exe):
-    """O plano grátis só aceita serviço nesse modo. O bot não dorme nele, porque nunca para de falar com o Discord."""
-    servico = achar_servico(exe)
-    projeto = json.loads(exigir(chamar(exe, "status", "--json"), "Não consegui ler o projeto."))
-    for ambiente in (e["node"] for e in projeto["environments"]["edges"]):
-        if any(s["node"]["serviceId"] == servico["id"] for s in ambiente["serviceInstances"]["edges"]):
-            return chamar(exe, "api", "mutation($s: String!, $e: String!) { serviceInstanceUpdate("
-                          "serviceId: $s, environmentId: $e, input: {sleepApplication: true}) }",
-                          "--raw-var", f"s={servico['id']}", "--raw-var", f"e={ambiente['id']}").returncode == 0
-    return False
-
-
-def esperar_ligar(exe, envio):
-    """Lê os registros de lá até o bot dizer que ligou. Devolve a linha dele, ou None."""
-    linhas = []
-    for _ in range(12):  # 1 minuto
-        linhas = chamar(exe, "logs", envio, "--service", NOME, "--lines", "40").stdout.splitlines()
-        achada = next((linha for linha in reversed(linhas) if "ligado em:" in linha), None)
-        if achada:
-            return achada.strip()
-        time.sleep(5)
-    print("\nO que o bot disse por lá:\n" + ("\n".join(linhas[-15:]) or "   (nada)"))
-    return None
+async def subir(token):
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=900)) as sessao:
+        await entrar(sessao)
+        bot = await achar_bot(sessao)
+        antes = ultima_vez(await registro(sessao, bot)) if bot else None
+        print("\nMandando o bot. Pode levar uns minutos, porque eles instalam tudo por lá...")
+        if bot:
+            await pedir(sessao, "PUT", f"/app/{bot}/commit", empacotar(token))
+        else:
+            bot = (await pedir(sessao, "POST", "/upload", empacotar(token)))["app"]["id"]
+        ligou = await esperar_ligar(sessao, bot, antes)
+        return ligou, (await pedir(sessao, "GET", f"/app/{bot}/status"))["apps"]["memory"]
 
 
 def main():
@@ -192,35 +163,18 @@ def main():
         if not HOSPEDADO.exists():
             input("Se a janela do onryu.bat estiver aberta, fecha agora, senão ficam dois bots respondendo.\n"
                   "Fechou? Dá Enter. ")
-        exe = baixar_ferramenta()
-        entrar(exe)
-        preparar_projeto(exe)
-        mandar_token(exe, token)
-
-        envio, estado = enviar(exe)
-        if estado != "SUCCESS" and ligar_serverless(exe):
-            print("Não foi de primeira. No plano grátis o Railway exige o modo Serverless, então liguei e vou\n"
-                  "tentar mais uma vez.")
-            envio, estado = enviar(exe)
-        if estado != "SUCCESS":
-            if envio:
-                print(chamar(exe, "logs", envio, "--service", NOME, "--build", "--lines", "25").stdout)
-            raise Parar(f"O Railway não colocou o bot no ar ({estado}). O motivo costuma estar nas linhas acima "
-                        "ou no painel dele.")
-
-        ligou = esperar_ligar(exe, envio)
-        painel = chamar(exe, "open", "--print").stdout.strip()
-        if not ligou:
-            raise Parar(f"O código subiu, mas o bot não disse que ligou. Dá uma olhada no painel: {painel}")
+        ligou, memoria = asyncio.run(subir(token))
         HOSPEDADO.write_text(
-            f"O bot roda no Railway desde {datetime.date.today():%d/%m/%Y}: {painel}\n\n"
+            f"O bot roda na Discloud desde {datetime.date.today():%d/%m/%Y}: {PAINEL}\n\n"
             "Enquanto este arquivo existir, o onryu.bat só atualiza o servidor do Discord e não liga outro\n"
             "bot neste PC (dois ligados respondem em dobro).\n\n"
-            "Quer voltar a rodar no PC? Apaga o serviço no painel do Railway e depois apaga este arquivo.\n",
+            "Quer voltar a rodar no PC? Apaga o bot no painel da Discloud e depois apaga este arquivo.\n",
             encoding="utf-8")
-        print(f"\n{ligou}\n\nPronto, o bot tá rodando no Railway e este PC pode ficar desligado.\n"
+        print(f"\n{ligou}\nMemória: {memoria}\n\n"
+              "Pronto, o bot tá rodando na Discloud e este PC pode ficar desligado.\n"
               "O onryu.bat agora só atualiza o servidor (textos, visual, canais), sem ligar outro bot aqui.\n"
-              f"Painel: {painel}")
+              "Se um dia ele cair, o plano grátis não liga de novo sozinho: abre o subir.bat, ou liga pelo painel:\n"
+              f"{PAINEL}")
 
 
 if __name__ == "__main__":

@@ -16,20 +16,20 @@ O bot liga assim que os canais existem. O visual (nomes, páginas, emojis e core
 
 Em servidor recém-criado, os canais que o Discord põe sozinho saem pra dar lugar aos do clã. Se alguém já escreveu lá, ou se o servidor é antigo, nada é apagado.
 
-## Deixar o bot ligado sem o PC (Railway)
+## Deixar o bot ligado sem o PC (Discloud)
 
-Fecha a janela do `onryu.bat` e dá dois cliques no `subir.bat`. Ele baixa a ferramenta oficial do Railway, abre o login no navegador, cria o projeto, guarda o token lá como variável e manda o código. No fim, espera o bot dizer que ligou.
+Fecha a janela do `onryu.bat` e dá dois cliques no `subir.bat`. Na primeira vez ele abre o painel da Discloud e pede a chave da tua conta, que fica em **Ferramentas > Chaves de API**. Aí ele manda o bot, espera ligar e mostra quanta memória tá usando.
 
 | Situação | O que fazer |
 | --- | --- |
-| Mudou o código do bot | `subir.bat` de novo |
+| Mudou o código do bot | `subir.bat` de novo. Ele não pergunta mais nada e troca a versão no mesmo lugar |
 | Mudou texto, visual, canal ou cargo | `onryu.bat`, como antes. Com o bot hospedado, ele só atualiza o servidor e não liga outro bot no PC |
-| Acabou o teste de 30 dias do Railway | Troca pro plano Free no painel deles e abre o `subir.bat` de novo |
-| Quer voltar a rodar no PC | Apaga o serviço no painel do Railway e o arquivo `hospedado.txt` desta pasta |
+| O bot caiu | `subir.bat` de novo, ou liga pelo painel. O plano grátis não religa sozinho e apaga o que passar 30 dias desligado |
+| Quer voltar a rodar no PC | Apaga o bot no painel da Discloud e o arquivo `hospedado.txt` desta pasta |
 
-O bot usa perto de 80 MB de memória, menos de US$ 1 por mês no preço deles. Em 29/12/2026 o plano Free dava US$ 5 de uso por mês, sem cartão. Esse plano põe pra dormir o que fica parado, mas bot de Discord não para: ele fala com o Discord o tempo todo.
+O plano grátis dá 100 MB de memória. O bot usa uns 40 MB parado e chega perto de 60 MB desenhando carteirinha. Ele desenha uma de cada vez, porque três juntas passavam do limite. Nome, memória e versão do Python ficam no `discloud.config`.
 
-Não apaga o `.railwayignore`. Sem ele, o `.env` com o token vai junto no envio.
+O token do bot vai dentro do envio, num `.env` só com ele. A chave da conta fica no `.env` do teu PC e não sobe.
 
 ## Mudar o visual e os textos
 
@@ -117,9 +117,9 @@ Pra dar uma função nova ao bot, cria um arquivo em `recursos` e põe o nome na
 
 ## Se der erro
 
-- **"O aplicativo não respondeu"**: o bot tá desligado. Abre o `onryu.bat` e deixa a janela aberta (ou, se ele roda no Railway, abre o `subir.bat`). Trocar o nome ou a foto do bot não causa isso.
+- **"O aplicativo não respondeu"**: o bot tá desligado. Abre o `onryu.bat` e deixa a janela aberta (ou, se ele roda na Discloud, abre o `subir.bat`). Trocar o nome ou a foto do bot não causa isso.
 - **O bot não troca o apelido**: liga **Gerenciar apelidos** no cargo dele e deixa esse cargo acima dos outros. No dono do servidor o Discord nunca deixa: ele troca o próprio na mão.
-- **O Criar call não cria**: o bot tá desligado, ou o cargo dele não tem **Gerenciar canais**, **Mover membros** e **Conectar**. A janela do bot (ou o log do Railway) diz qual foi o caso.
+- **O Criar call não cria**: o bot tá desligado, ou o cargo dele não tem **Gerenciar canais**, **Mover membros** e **Conectar**. A janela do bot (ou o registro no painel da Discloud) diz qual foi o caso.
 - **O bot não troca o cargo**: em Configurações do servidor > Cargos, o cargo do bot tem que estar acima de Recruta e Lutador.
 - **"exige 2FA"**: o servidor pede verificação em duas etapas de quem modera. Ativa na conta que criou o bot.
 - **"Missing Permissions"**: em Configurações do servidor > Cargos, arrasta o cargo do bot pra cima dos outros.

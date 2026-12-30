@@ -18,7 +18,7 @@ import montar
 from montar import PASTA, Parar
 
 ENV = PASTA / ".env"
-# O subir.py cria este arquivo quando o bot passa a rodar no Railway. Aí aqui só se atualiza o servidor.
+# O subir.py cria este arquivo quando o bot passa a rodar na Discloud. Aí aqui só se atualiza o servidor.
 HOSPEDADO = PASTA / "hospedado.txt"
 PORTAL = "https://discord.com/developers/applications"
 
@@ -190,7 +190,7 @@ def main():
     with montar.erros_explicados():
         vestir = asyncio.run(guiar())
     if HOSPEDADO.exists():
-        print("\nO bot roda no Railway, então aqui não precisa ligar. Pode fechar esta janela.")
+        print("\nO bot roda na Discloud, então aqui não precisa ligar. Pode fechar esta janela.")
         return
     print("\nLigando o bot. Deixa esta janela aberta: se ela fechar, ele desliga.")
     bot.main(vestir)

@@ -30,6 +30,7 @@ CARGO_DE_ENTRADA = "Recruta"
 CARGO_DE_MEMBRO = "Lutador"
 
 AMARELO, VERDE = visual.AMARELO, visual.VERDE
+UMA_POR_VEZ = asyncio.Lock()  # cada desenho usa uns 20 MB, e hospedagem grátis dá 100 MB pro bot todo
 
 log = logging.getLogger("onryu")
 
@@ -84,11 +85,13 @@ async def carteirinha(membro, ficha):
     try:
         achado = re.search(r"\d+", valor(ficha, "Quem chamou") or "")
         padrinho = membro.guild.get_member(int(achado.group())) if achado else None
-        imagem = await asyncio.to_thread(  # desenhar segura o bot por um instante; assim ele não para
-            desenhar, await foto_de(membro),
-            limpar(ficha.title) or limpar(membro.name),
-            " e ".join(valor(ficha, "Manda bem em").rsplit(", ", 1)),
-            (limpar(padrinho.display_name) or limpar(padrinho.name)) if padrinho else "Saiu do servidor")
+        foto = await foto_de(membro)
+        async with UMA_POR_VEZ:
+            imagem = await asyncio.to_thread(  # desenhar segura o bot por um instante; assim ele não para
+                desenhar, foto,
+                limpar(ficha.title) or limpar(membro.name),
+                " e ".join(valor(ficha, "Manda bem em").rsplit(", ", 1)),
+                (limpar(padrinho.display_name) or limpar(padrinho.name)) if padrinho else "Saiu do servidor")
     except Exception:
         log.exception("Não consegui fazer a carteirinha de %s", membro)
         return None

@@ -46,38 +46,45 @@ def escrever(arte, x, base, texto, largura, maior, cor, menor=28):
 
 
 def escrever_nick(arte, nick, base):
-    """Do creme pro areia, letra por letra, com o corte na diagonal do letreiro do clã."""
+    """Do creme pro areia, letra por letra, com o corte na diagonal do letreiro do clã.
+
+    Cada letra tem a própria camada: com o nick inteiro numa só, o desenho passava de 30 MB,
+    e hospedagem grátis dá 100 MB pro bot todo.
+    """
     tamanho = tamanho_que_cabe(nick, arte.width - 2 * MARGEM, 152)
     fonte = FONTE.font_variant(size=tamanho * NITIDEZ)
     # Espaço vazio à esquerda da primeira letra: some, pra ela alinhar com o texto de baixo.
     tinta = fonte.getmask(nick[0]).getbbox() or (0,)
     esquerda = fonte.getbbox(nick[0], anchor="ls")[0] + tinta[0]
-    largura = math.ceil(fonte.getlength(nick)) - min(esquerda, 0)
-    chao = round(tamanho * 1.2 * NITIDEZ)
-    camada = Image.new("RGBA", (largura, round(chao * 1.4)), CREME + (0,))
-    caneta = ImageDraw.Draw(camada)
-    fins = [fonte.getlength(nick[:i + 1]) for i in range(len(nick))]
+    fins = [fonte.getlength(nick[:i + 1]) - esquerda for i in range(len(nick))]
+    # Passa entre duas letras, perto do fim, pra não atrapalhar a leitura.
+    corte = min(fins[:-1], key=lambda x: abs(x - fins[-1] * 0.8)) if len(nick) > 3 else None
+    chao, sobra = round(tamanho * 1.2), tamanho // 4
+
     for i, letra in enumerate(nick):
+        largura = fonte.getlength(letra)
+        x = math.floor((fins[i] - largura) / NITIDEZ) - sobra  # onde a camada desta letra começa na arte
+        camada = Image.new("RGBA", ((math.ceil(largura / NITIDEZ) + 2 * sobra) * NITIDEZ,
+                                    round(chao * 1.4) * NITIDEZ), CREME + (0,))
+        caneta = ImageDraw.Draw(camada)
         tom = i / max(len(nick) - 1, 1)
         cor = tuple(round(a + (b - a) * tom) for a, b in zip(CREME, AREIA))
-        caneta.text((fins[i] - fonte.getlength(letra) - esquerda, chao), letra, cor, font=fonte, anchor="ls")
+        caneta.text((fins[i] - largura - x * NITIDEZ, chao * NITIDEZ), letra, cor, font=fonte, anchor="ls")
 
-    if len(nick) > 3:
-        # Passa entre duas letras, perto do fim, pra não atrapalhar a leitura.
-        centro = min(fins[:-1], key=lambda x: abs(x - largura * 0.8)) - esquerda
-        fresta, meio = fonte.size * 0.05, chao - fonte.size * 0.37
+        if corte is not None:
+            fresta, meio = fonte.size * 0.05, chao * NITIDEZ - fonte.size * 0.37
 
-        def faixa(inicio, fim):
-            return [(centro + x + (meio - y) * 0.57, y) for x, y in
-                    ((inicio, 0), (fim, 0), (fim, camada.height), (inicio, camada.height))]
+            def faixa(inicio, fim):
+                return [(corte - x * NITIDEZ + lado + (meio - y) * 0.57, y) for lado, y in
+                        ((inicio, 0), (fim, 0), (fim, camada.height), (inicio, camada.height))]
 
-        sombra = Image.new("L", camada.size)
-        ImageDraw.Draw(sombra).polygon(faixa(fresta / 2, fresta * 3), 255)
-        camada.paste(ImageEnhance.Brightness(camada).enhance(0.62), mask=sombra)
-        caneta.polygon(faixa(-fresta / 2, fresta / 2), CREME + (0,))
+            sombra = Image.new("L", camada.size)
+            ImageDraw.Draw(sombra).polygon(faixa(fresta / 2, fresta * 3), 255)
+            camada.paste(ImageEnhance.Brightness(camada).enhance(0.62), mask=sombra)
+            caneta.polygon(faixa(-fresta / 2, fresta / 2), CREME + (0,))
 
-    camada = camada.resize((camada.width // NITIDEZ, camada.height // NITIDEZ), Image.Resampling.LANCZOS)
-    arte.paste(camada, (MARGEM, base - chao // NITIDEZ), camada)
+        camada = camada.resize((camada.width // NITIDEZ, camada.height // NITIDEZ), Image.Resampling.LANCZOS)
+        arte.paste(camada, (MARGEM + x, base - chao), camada)
 
 
 def desenhar(foto, nick, manda_bem, quem_chamou):

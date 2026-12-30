@@ -1,6 +1,6 @@
 @echo off
-rem Dois cliques. Sobe o bot pro Railway, pra ele ficar ligado sem este PC.
-title Onryu Brasil - Railway
+rem Dois cliques. Sobe o bot pra Discloud, pra ele ficar ligado sem este PC.
+title Onryu Brasil - Discloud
 cd /d "%~dp0"
 chcp 65001 >nul
 set PYTHONUTF8=1

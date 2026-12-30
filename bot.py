@@ -7,6 +7,8 @@ Deixa a janela aberta: ele só responde enquanto estiver rodando. Ctrl+C desliga
 import logging
 import os
 import sys
+import time
+from datetime import datetime, timedelta, timezone
 
 import aiohttp
 import discord
@@ -19,6 +21,7 @@ from montar import PASTA
 # Função nova: cria o arquivo em recursos/ e põe o nome aqui.
 RECURSOS = ["recursos.apresentacao", "recursos.calls"]
 
+BRASILIA = timezone(timedelta(hours=-3))  # hospedagem costuma rodar em outro fuso
 
 log = logging.getLogger("onryu")
 
@@ -43,7 +46,8 @@ class BotDoCla(commands.Bot):
         if self.ja_ligou:  # a internet caiu e voltou
             return
         self.ja_ligou = True
-        print(f"{self.user.name} ligado em: " + ", ".join(s.name for s in self.guilds))
+        print(f"{datetime.now(BRASILIA):%d/%m %H:%M:%S} {self.user.name} ligado em: "
+              + ", ".join(s.name for s in self.guilds))
         if self.falta_vestir:
             await self.vestir()
         self.dispatch("servidor_pronto")  # os recursos que mexem em página esperam este aviso
@@ -64,19 +68,24 @@ class BotDoCla(commands.Bot):
 
 
 def main(vestir=False):
+    sys.stdout.reconfigure(line_buffering=True)  # senão o registro da hospedagem mostra os prints atrasados
     load_dotenv(PASTA / ".env")
     token = os.getenv("DISCORD_TOKEN", "").strip()
     if not token:
         sys.exit("Falta o token. Copia o .env.example pra .env e cola o token do bot lá.")
-    try:
-        BotDoCla(vestir).run(token, log_level=logging.WARNING)
-    except discord.LoginFailure:
-        sys.exit("O Discord recusou o token. Gera outro no portal e atualiza o .env.")
-    except discord.PrivilegedIntentsRequired:
-        sys.exit("Falta ligar o 'Server Members Intent': portal do Discord > seu bot > aba Bot > "
-                 "Privileged Gateway Intents. Sem isso o bot não vê quem entra.")
-    except aiohttp.ClientConnectionError:
-        sys.exit("Não consegui falar com o Discord. Confere a internet.")
+    discord.utils.setup_logging(level=logging.WARNING, root=False)
+    while True:
+        try:
+            return BotDoCla(vestir).run(token, log_handler=None)
+        except discord.LoginFailure:
+            sys.exit("O Discord recusou o token. Gera outro no portal e atualiza o .env.")
+        except discord.PrivilegedIntentsRequired:
+            sys.exit("Falta ligar o 'Server Members Intent': portal do Discord > seu bot > aba Bot > "
+                     "Privileged Gateway Intents. Sem isso o bot não vê quem entra.")
+        except (aiohttp.ClientConnectionError, discord.DiscordServerError):
+            # Numa hospedagem grátis ninguém liga o bot de novo, então ele mesmo insiste.
+            print("Não consegui falar com o Discord. Confere a internet. Tento de novo em 30 segundos.")
+            time.sleep(30)
 
 
 if __name__ == "__main__":
