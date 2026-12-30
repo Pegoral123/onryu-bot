@@ -1,7 +1,7 @@
 """A cara do servidor: monta a página de abertura de cada canal.
 
-Página é uma mensagem do bot com a faixa do canal, o texto que está em textos/ e, nas regras,
-um selo por regra. Mudou um texto ou uma imagem? Abre o onryu.bat, que ele atualiza a página.
+Página é uma mensagem do bot com a faixa do canal, o texto que está em textos/ e, se tiver, os botões.
+Nas regras vai um selo por regra. Mudou um texto ou uma imagem? Abre o onryu.bat, que ele atualiza a página.
 
 Aqui só se monta a mensagem. Quem decide quando mandar ou atualizar é o montar.py.
 """
@@ -19,6 +19,26 @@ BOTAO_DA_FICHA = "onryu:ficha"
 SEM_EMOJI = {"onryu_sim": "✅", "onryu_nao": "❌"}  # se o emoji do clã não existir no servidor
 FORMATO = 1  # aumenta quando o jeito de montar muda, pra todas as páginas serem refeitas
 
+# Os botões de cada página, uma linha por assunto: (texto, cor, emoji do clã, custom_id).
+# Aqui é só o desenho. Quem responde é o recursos/, pelo custom_id.
+COR = discord.ButtonStyle
+BOTOES = {
+    "ficha": {"": [("Preencher ficha", COR.success, "onryu_pessoa", BOTAO_DA_FICHA)]},
+    "menu": {
+        "Jogar": [("Bora", COR.success, "onryu_trio", "onryu:menu:bora"),
+                  ("SOS", COR.danger, "onryu_escudo", "onryu:menu:sos"),
+                  ("Criar call", COR.primary, "onryu_fala", "onryu:menu:call")],
+        "Clã": [("Registrar venda", COR.secondary, "onryu_grana", "onryu:venda"),
+                ("IDs", COR.secondary, "onryu_play", "onryu:menu:ids"),
+                ("Ranking", COR.secondary, "onryu_coroa", "onryu:menu:ranking")],
+        "Você": [("Minha ficha", COR.secondary, "onryu_pessoa", BOTAO_DA_FICHA),
+                 ("Meus avisos", COR.secondary, "onryu_alerta", "onryu:menu:avisos")],
+    },
+    "lideranca": {"": [("Marcar reunião", COR.primary, "onryu_agenda", "onryu:menu:reuniao"),
+                       ("Marcar wipe", COR.primary, "onryu_casa", "onryu:menu:wipe"),
+                       ("Mexer no saldo", COR.secondary, "onryu_grana", "onryu:ajuste")]},
+}
+
 
 def arquivos_da_pagina(canal):
     return [IMAGENS / "faixas" / canal["faixa"],
@@ -26,24 +46,27 @@ def arquivos_da_pagina(canal):
 
 
 def versao(canal):
-    """Muda quando o texto, uma imagem ou o formato muda. Diz se a página precisa ser refeita."""
+    """Muda quando o texto, uma imagem, um botão ou o formato muda. Diz se a página precisa ser refeita."""
     conta = hashlib.sha256(str(FORMATO).encode())
     conta.update((PASTA / "textos" / canal["texto"]).read_bytes())
     for arquivo in arquivos_da_pagina(canal):
         conta.update(arquivo.read_bytes())
+    if canal.get("botoes"):
+        conta.update(repr(BOTOES[canal["botoes"]]).encode())
     return conta.hexdigest()[:16]
 
 
-def botao_da_ficha(emojis):
-    return ui.Button(label="Preencher ficha", style=discord.ButtonStyle.success,
-                     custom_id=BOTAO_DA_FICHA, emoji=emojis.get("onryu_pessoa"))
+def botoes_de(pagina, emojis):
+    """As peças com os botões de uma página: o assunto, se tiver, e a linha dele."""
+    for assunto, linha in BOTOES[pagina].items():
+        if assunto:
+            yield ui.TextDisplay(f"**{assunto}**")
+        yield ui.ActionRow(*(ui.Button(label=texto, style=cor, emoji=emojis.get(emoji), custom_id=custom_id)
+                             for texto, cor, emoji, custom_id in linha))
 
 
 def montar_pagina(canal, texto, emojis, link_da_ficha):
-    """emojis: os do servidor, por nome.
-
-    O botão da página é só o desenho: quem responde é o BotaoDaFicha, do recursos/apresentacao.py.
-    """
+    """emojis: os do servidor, por nome."""
     texto = re.sub(r":(onryu\w*):", lambda m: str(emojis.get(m[1]) or SEM_EMOJI.get(m[1], "")), texto)
     faixa = ui.MediaGallery(discord.MediaGalleryItem(
         f"attachment://{canal['faixa']}", description=f"Olho do Onryu Brasil, canal {canal['nome']}"))
@@ -52,8 +75,9 @@ def montar_pagina(canal, texto, emojis, link_da_ficha):
 
     if not canal.get("selos"):
         caixa = ui.Container(faixa, ui.TextDisplay(texto), accent_colour=AMARELO)
-        if canal.get("ficha"):
-            caixa.add_item(ui.ActionRow(botao_da_ficha(emojis)))
+        if canal.get("botoes"):
+            for peca in botoes_de(canal["botoes"], emojis):
+                caixa.add_item(peca)
         return pagina.add_item(caixa)
 
     # Regras: a abertura solta e depois uma caixa por regra, com o selo dela.
@@ -65,6 +89,13 @@ def montar_pagina(canal, texto, emojis, link_da_ficha):
             corpo = ui.Section(corpo, accessory=ui.Thumbnail(f"attachment://{canal['selos'][i]}.png"))
         pagina.add_item(ui.Container(corpo, accent_colour=(AMARELO, VERDE, AZUL)[i % 3]))
     return pagina.add_item(ui.ActionRow(ui.Button(label="Já li, quero fazer minha ficha", url=link_da_ficha)))
+
+
+def so_os_botoes(pagina, emojis):
+    """Os botões de uma página numa mensagem à parte, sem a faixa."""
+    mensagem = ui.LayoutView(timeout=None)
+    mensagem.stop()  # pelo mesmo motivo de cima
+    return mensagem.add_item(ui.Container(*botoes_de(pagina, emojis), accent_colour=AMARELO))
 
 
 def boas_vindas(membro, botao):

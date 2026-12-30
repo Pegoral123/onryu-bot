@@ -4,11 +4,15 @@
 
 # Bot do Onryu Brasil
 
-Bot de Discord do clã Onryu Brasil, do jogo ROB RUN. Ele recebe quem entra, guarda a ficha de cada jogador, controla o dinheiro do clã, abre calls na hora e avisa quando o jogo atualiza. Também monta o servidor inteiro, com cargos, canais, permissões e visual.
+Bot de Discord do clã Onryu Brasil, do jogo ROB RUN. Ele recebe quem entra, guarda a ficha de cada jogador, controla o dinheiro do clã, junta gente para jogar, faz a chamada das reuniões e avisa quando o jogo atualiza. Também monta o servidor inteiro, com cargos, canais, permissões e visual.
 
 Feito em Python com [discord.py](https://github.com/Rapptz/discord.py) e [Pillow](https://github.com/python-pillow/Pillow). Roda na [Discloud](https://discloud.com), dentro dos 100 MB de memória do plano grátis.
 
 ## O que ele faz
+
+Tudo fica a um clique, no menu fixado no #geral. O `/menu` abre os mesmos botões em qualquer canal.
+
+<p><img src="docs/menu.png" width="700" alt="Desenho do servidor: na lateral, o saldo do clã e a contagem do wipe; no #geral, o menu com oito botões e um convite do Bora"></p>
 
 ### Recebe quem entra
 
@@ -26,9 +30,23 @@ Qualquer membro registra a venda: informa o total, marca quem participou e anexa
 
 Venda errada pode ser cancelada por quem registrou ou pela liderança, que também lança gastos, entradas e correções no saldo.
 
+### Junta gente para jogar e para defender
+
+- **Bora:** avisa que alguém quer jogar. Quando três pessoas entram, o bot chama o trio com o ID de cada um e abre uma call de três lugares.
+- **SOS:** a base está sendo atacada. O bot chama quem está online, mostra o ID de quem pediu ajuda e abre uma call para a defesa.
+- **Meus avisos:** cada um escolhe do que quer ser chamado, e o bot só chama quem escolheu.
+
+### Conta o wipe e o saldo na lateral
+
+Dois canais travados no topo da lista mostram o saldo do clã e quanto falta para o wipe. A liderança copia uma vez o tempo do servidor que aparece no menu do jogo, e o bot faz a conta, atualiza os nomes e avisa um dia antes e na hora.
+
+### Faz a chamada da reunião
+
+A liderança escolhe dia, hora e assunto. O bot avisa o clã, chama de novo na hora e anota quem passa pelo canal de voz. No fim, a liderança recebe quem foi, quem avisou que não ia e quem faltou.
+
 ### Mostra o ranking e os IDs
 
-O `/ranking` mostra quem tem mais anos de prisão no jogo, com a foto do primeiro colocado dentro do olho. O `/ids` lista o ID de cada um para chamar no jogo, começando por quem está na mesma call.
+O `/ranking` mostra quem tem mais anos de prisão no jogo, com a foto do primeiro colocado dentro do olho. O `/ids` lista o ID de cada um para chamar no jogo, começando por quem está na mesma call. Com o botão direito em alguém, **Ver ficha** mostra a carteirinha e o ID da pessoa.
 
 <p><img src="docs/ranking.png" width="600" alt="Ranking de exemplo: dez jogadores em ordem de anos de prisão, com o primeiro em destaque"></p>
 
@@ -48,14 +66,17 @@ O `estrutura.py` descreve cargos, canais e permissões, e as pastas `textos/` e 
 
 | Comando | O que mostra | Quem vê a resposta |
 | --- | --- | --- |
+| `/menu` | Os botões de tudo que o bot faz | Só quem digitou |
+| `/bora` | O convite para fechar um trio, com um recado opcional | Todo mundo, no #geral |
+| `/sos` | O pedido de defesa, com a call e o ID | O clã, no #ação |
 | `/caixa` | O saldo do clã, com os botões **Registrar venda** e **Mexer no saldo** | Só quem digitou |
 | `/ids` | O ID de cada membro no jogo, ou só o da pessoa escolhida | Só quem digitou |
 | `/ranking` | Quem tem mais anos de prisão, com o botão **Atualizar meus anos** | Todo mundo no canal |
 
 ## Por dentro
 
-- **Sem banco de dados.** Quem guarda tudo é o próprio Discord: a ficha é uma mensagem no #apresentação, o saldo é a última linha do extrato no #caixa e cada botão carrega o ID de que precisa. Depois de reiniciar, os botões antigos e o saldo continuam valendo.
-- **Cabe em 100 MB.** As imagens são desenhadas uma por vez, o nick sai letra por letra e os prints passam pelo disco em pedaços. Num teste com esse limite, 4 vendas com print, 3 rankings e 4 fichas ao mesmo tempo ficaram perto de 60 MB.
+- **Sem banco de dados.** Quem guarda tudo é o próprio Discord: a ficha é uma mensagem no #apresentação, o saldo é a última linha do extrato no #caixa, a data do wipe e a lista da reunião estão nos avisos e cada botão carrega o ID de que precisa. Depois de reiniciar, tudo continua valendo.
+- **Cabe em 100 MB.** As imagens são desenhadas uma por vez, o nick sai letra por letra e os prints passam pelo disco em pedaços. Num teste com esse limite, 4 vendas com print, 3 rankings, 4 fichas, 3 Bora, 3 SOS e 12 consultas ao mesmo tempo ficaram perto de 60 MB.
 - **Uma função por arquivo.** Cada recurso mora em `recursos/`. Para criar outro, basta adicionar o arquivo e pôr o nome na lista do `bot.py`.
 - **Envio automático.** O `subir.py` empacota só o que o bot usa, manda pela API da Discloud e espera ele avisar que ligou. A chave da Discloud não vai junto.
 
@@ -86,7 +107,7 @@ O `.env` guarda o token e a chave do DeepL, que é opcional, e já está no `.gi
 | Onde | O que é |
 | --- | --- |
 | `bot.py` | Entrada do bot: carrega os recursos e registra os comandos |
-| `recursos/` | Apresentação, carteirinha, caixa, calls, IDs, ranking e atualizações do jogo |
+| `recursos/` | Uma função por arquivo: menu, apresentação, caixa, calls, Bora, SOS, reunião, wipe, placar e as outras |
 | `estrutura.py` | Cargos, canais e permissões do servidor |
 | `montar.py` e `visual.py` | Aplicam a estrutura, os textos e as imagens no Discord |
 | `comecar.py` e `onryu.bat` | Instalação guiada |

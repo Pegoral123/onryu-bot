@@ -22,8 +22,10 @@ from montar import PASTA
 from recursos.comum import BRASILIA
 
 # Função nova: cria o arquivo em recursos/ e põe o nome aqui.
+# A ordem importa: quem usa outro vem depois dele, senão o Python carrega o mesmo arquivo duas vezes.
 RECURSOS = ["recursos.apresentacao", "recursos.calls", "recursos.ids", "recursos.ranking", "recursos.caixa",
-            "recursos.atualizacoes"]
+            "recursos.atualizacoes", "recursos.placar", "recursos.bora", "recursos.sos", "recursos.reuniao",
+            "recursos.menu"]
 
 log = logging.getLogger("onryu")
 

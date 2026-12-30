@@ -11,11 +11,10 @@ import discord
 from discord import app_commands, ui
 from discord.ext import commands
 
-from recursos.apresentacao import (ANOS, CANAL, UMA_POR_VEZ, e_membro, fichas, foto_de, ler_anos, mudar_anos,
-                                   valor)
+from recursos.apresentacao import ANOS, CANAL, UMA_POR_VEZ, e_membro, fichas, foto_de, ler_anos, mudar_anos
 from recursos.carteirinha import (AMARELO, CREME, DIREITA, FUNDO, MARGEM, OSSO, Image, ImageDraw, escrever,
                                   escrever_nick, limpar, olho)
-from recursos.comum import achar, com_ponto
+from recursos.comum import achar, com_ponto, valor
 
 NA_IMAGEM = 10
 CORES = {2: (46, 184, 103), 3: (124, 151, 255)}  # verde e azul da bandeira. O primeiro já é o amarelo do olho
@@ -121,6 +120,13 @@ def botao():
     return ui.View(timeout=None).add_item(BotaoDosAnos())
 
 
+async def mostrar(interacao, so_pra_quem_pediu=True):
+    """O /ranking manda no canal, pra todo mundo ver. O botão do menu mostra só pra quem clicou."""
+    await interacao.response.defer(ephemeral=so_pra_quem_pediu, thinking=True)
+    texto, arquivos, _ = await montar_ranking(interacao.guild)
+    await interacao.followup.send(texto or "", files=arquivos, view=botao(), ephemeral=so_pra_quem_pediu)
+
+
 class Ranking(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -130,9 +136,7 @@ class Ranking(commands.Cog):
 
     @app_commands.command(description="Quem do clã tem mais anos de prisão")
     async def ranking(self, interacao: discord.Interaction):
-        await interacao.response.defer()
-        texto, arquivos, _ = await montar_ranking(interacao.guild)
-        await interacao.followup.send(texto or "", files=arquivos, view=botao())
+        await mostrar(interacao, so_pra_quem_pediu=False)
 
 
 async def setup(bot):

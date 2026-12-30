@@ -24,6 +24,7 @@ from discord import ui
 from discord.ext import commands, tasks
 
 import visual
+from recursos.avisos import chamando
 from recursos.comum import BRASILIA, achar
 
 CANAL = "atualizações"
@@ -261,7 +262,8 @@ class Atualizacoes(commands.Cog):
             novas = notas[-1:]
         for nota in novas:
             if nota.link not in self.ja_foi:
-                await canal.send(**escrever_aviso(nota, await self.traduzir(sessao, nota)))
+                await canal.send(**chamando(canal.guild, "Atualização"),
+                                 **escrever_aviso(nota, await self.traduzir(sessao, nota)))
                 self.ja_foi.add(nota.link)
         for nota in notas:
             velha = postadas.get(nota.link)

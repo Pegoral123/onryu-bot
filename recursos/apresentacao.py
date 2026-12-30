@@ -25,7 +25,7 @@ from estrutura import CANAIS
 from montar import chave, texto_do_canal
 from recursos.carteirinha import desenhar, limpar
 from recursos.comum import (Corrigir, achar, cargos_de, com_ponto, e_lideranca, separar_apelido,
-                            tem_botao)
+                            tem_botao, valor)
 
 CANAL = "apresentação"
 CANAL_DO_ANUNCIO = "geral"
@@ -65,10 +65,6 @@ async def fichas(canal):
             if dono := re.match(r"<@!?(\d+)>", mensagem.embeds[0].description or ""):
                 achadas.setdefault(int(dono[1]), mensagem)
     return achadas
-
-
-def valor(ficha, nome):
-    return next((campo.value for campo in ficha.fields if campo.name == nome), None)
 
 
 # ---------------------------------------------------------------- apelido e carteirinha
@@ -259,7 +255,8 @@ class BotaoDaFicha(ui.Button):
             with contextlib.suppress(asyncio.TimeoutError, discord.HTTPException):
                 if antiga := await asyncio.wait_for(ficha_de(interacao.user, canal), 1.5):
                     antes = respostas_de(antiga.embeds[0])
-        await interacao.response.send_modal(Ficha(interacao.message, antes))
+        convite = interacao.message if interacao.channel == canal else None  # no menu não tem o que apagar
+        await interacao.response.send_modal(Ficha(convite, antes))
 
 
 class Liberar(ui.DynamicItem[ui.Button], template=r"onryu:liberar:(?P<novato>\d+)"):

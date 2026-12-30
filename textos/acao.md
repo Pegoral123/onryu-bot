@@ -5,4 +5,4 @@ Hora:
 Coleta (3):
 Defesa:
 ```
--# Precisa do ID de quem tá na call? Digita `/ids` que o bot mostra, pronto pra copiar.
+-# Tão atacando tua base? `/sos`. Falta gente pro trio? `/bora`. Precisa do ID de quem tá na call? `/ids`.

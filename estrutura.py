@@ -4,7 +4,8 @@ Quem vê e quem escreve usa a hierarquia: "Lutador" quer dizer Lutador, Oficial 
 "todos" inclui quem ainda não tem cargo nenhum.
 
 O "icone" vai na frente do nome no Discord: "ação" aparece como "🎯・ação". Pra achar o canal
-o bot ignora o enfeite. "faixa" e "texto" são a página de abertura do canal (ver visual.py).
+o bot ignora o enfeite. "faixa" e "texto" são a página de abertura do canal, e "botoes" é o que vai
+embaixo dela (ver visual.py).
 """
 
 HIERARQUIA = ["Líder", "Oficial", "Lutador", "Recruta"]
@@ -36,9 +37,19 @@ CARGOS = [
     {"nome": "Trio 1", "cor": 0xFFC20E, "mencionavel": True},
     {"nome": "Trio 2", "cor": 0x2EB867, "mencionavel": True},
     {"nome": "Trio 3", "cor": 0x7C97FF, "mencionavel": True},
+    # Os de "Meus avisos" (ver recursos/avisos.py). Não dão permissão nenhuma: servem pro bot chamar quem marcou.
+    {"nome": "🔔 Bora"},
+    {"nome": "🔔 SOS"},
+    {"nome": "🔔 Wipe"},
+    {"nome": "🔔 Atualização"},
 ]
 
 CANAIS = [
+    # --- Placar: sem bloco, fica no topo da lista. Ninguém entra, e o bot escreve no nome dele: "Saldo: 120.000",
+    # "Wipe em 2 dias" (ver recursos/placar.py).
+    {"bloco": None, "nome": "Saldo", "icone": "💰", "voz": True, "ve": "Lutador", "travado": True},
+    {"bloco": None, "nome": "Wipe", "icone": "⏳", "voz": True, "ve": "todos", "travado": True},
+
     # --- Começo
     {"bloco": "Começo", "nome": "regras", "icone": "📜", "ve": "todos", "escreve": "Líder",
      "topico": "Entrou no clã, fechou com isso aqui.",
@@ -49,7 +60,7 @@ CANAIS = [
      "faixa": "avisos.gif", "texto": "avisos.md"},
     {"bloco": "Começo", "nome": "apresentação", "icone": "🪪", "ve": "todos", "escreve": "todos",
      "topico": "Novato preenche a ficha aqui antes da call.",
-     "faixa": "apresentacao.gif", "texto": "ficha.md", "ficha": True, "fixar": True},
+     "faixa": "apresentacao.gif", "texto": "ficha.md", "botoes": "ficha", "fixar": True},
     {"bloco": "Começo", "nome": "atualizações", "icone": "🛠️", "ve": "todos", "escreve": "Líder",
      "topico": "O que mudou no ROB RUN, direto da Steam.",
      "faixa": "atualizacoes.gif", "texto": "atualizacoes.md"},
@@ -57,7 +68,7 @@ CANAIS = [
     # --- Clã
     {"bloco": "Clã", "nome": "geral", "icone": "💬", "ve": "todos", "escreve": "todos",
      "topico": "Conversa do dia.",
-     "faixa": "geral.gif", "texto": "geral.md"},
+     "faixa": "geral.gif", "texto": "geral.md", "botoes": "menu", "fixar": True},
     {"bloco": "Clã", "nome": "ação", "icone": "🎯", "ve": "Lutador", "escreve": "Lutador",
      "topico": "Venda, banco e disputa: quem coleta, quem defende, que horas.",
      "faixa": "acao.gif", "texto": "acao.md", "fixar": True},
@@ -81,5 +92,5 @@ CANAIS = [
     # --- Liderança
     {"bloco": "Liderança", "nome": "liderança", "icone": "👑", "ve": "Oficial", "escreve": "Oficial",
      "topico": "Avisos dados, indicação de novato e treta em aberto.",
-     "faixa": "lideranca.gif", "texto": "lideranca.md", "fixar": True},
+     "faixa": "lideranca.gif", "texto": "lideranca.md", "botoes": "lideranca", "fixar": True},
 ]

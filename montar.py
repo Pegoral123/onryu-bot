@@ -63,6 +63,20 @@ def nome_do_bloco(bloco):
     return f"◢ {bloco.upper()}"
 
 
+def achar_placar(vozes, nome):
+    """O canal do placar, que muda de nome sozinho: "Saldo: 120.000". Vale o mais antigo, porque alguém pode
+    dar esse nome pra uma call."""
+    return min((c for c in vozes if chave(c.name).startswith(chave(nome))), key=lambda c: c.id, default=None)
+
+
+def botoes(componentes):
+    """Os custom_id de todos os botões, mesmo dentro de caixa."""
+    for item in componentes:
+        if getattr(item, "custom_id", None):
+            yield item.custom_id
+        yield from botoes(getattr(item, "children", []))
+
+
 def permissoes(nomes):
     return discord.Permissions(**{nome: True for nome in nomes})
 
@@ -74,18 +88,18 @@ def de_cargo_pra_cima(nome):
 def sobrescritas(canal, cargos, todos, bot):
     """Traduz 've' e 'escreve' do estrutura.py pras permissões do canal."""
     regras = {todos: {}, bot: {"view_channel": True}}
-    voz = canal.get("voz", False)
+    voz, travado = canal.get("voz", False), canal.get("travado", False)
 
     if canal["ve"] != "todos":
         regras[todos].update(view_channel=False)
-        if voz:
-            regras[todos].update(connect=False)
-            regras[bot].update(connect=True)  # sem isso ele não consegue mover ninguém de lá
         for nome in de_cargo_pra_cima(canal["ve"]):
             liberado = {"view_channel": True}
-            if voz:
+            if voz and not travado:
                 liberado["connect"] = True
             regras.setdefault(cargos[nome], {}).update(liberado)
+    if voz and (travado or canal["ve"] != "todos"):
+        regras[todos].update(connect=False)
+        regras[bot].update(connect=True)  # sem isso ele não consegue mover ninguém de lá, nem trocar o nome
 
     if not voz:
         regras[bot].update(send_messages=True, attach_files=True, embed_links=True,
@@ -188,10 +202,14 @@ async def fazer_plano(cliente, servidor, ignorar=()):
     cargos = por_nome([r for r in servidor.roles if not r.managed])
     blocos = por_nome([c for c in existentes if isinstance(c, discord.CategoryChannel)])
     textos = por_nome([c for c in existentes if isinstance(c, discord.TextChannel)])
-    vozes = por_nome([c for c in existentes if isinstance(c, discord.VoiceChannel)])
+    todas = [c for c in existentes if isinstance(c, discord.VoiceChannel)]
+    vozes = por_nome(todas)
+    for canal in CANAIS:
+        if canal.get("travado"):
+            vozes.setdefault(chave(canal["nome"]), achar_placar(todas, canal["nome"]))
     plano = {
         "cargos": [(c, cargos.get(chave(c["nome"]))) for c in CARGOS],
-        "blocos": [(b, blocos.get(chave(b))) for b in dict.fromkeys(c["bloco"] for c in CANAIS)],
+        "blocos": [(b, blocos.get(chave(b))) for b in dict.fromkeys(c["bloco"] for c in CANAIS if c["bloco"])],
         "canais": [(c, (vozes if c.get("voz") else textos).get(chave(c["nome"]))) for c in CANAIS],
     }
     # O visual só mexe no que este script criou, e só no que mudou desde a última vez.
@@ -207,10 +225,19 @@ async def fazer_plano(cliente, servidor, ignorar=()):
                        if a.stem not in ja_tem and f"emoji:{a.stem}" not in feito]
     plano["paginas"] = [c for c, existe in plano["canais"]
                         if c.get("faixa") and (not existe or existe.id in nossos)
-                        and feito.get(f"pagina:{c['nome']}", {}).get("versao") != visual.versao(c)]
+                        and (feito.get(f"pagina:{c['nome']}", {}).get("versao") != visual.versao(c)
+                             or existe and not await tem_mensagem(existe, feito[f"pagina:{c['nome']}"]["id"]))]
     usados = {c.id for _, c in plano["blocos"] + plano["canais"] if c}
     plano["outros"] = [c for c in existentes if c.id not in usados]
     return plano
+
+
+async def tem_mensagem(canal, numero):
+    try:
+        await canal.fetch_message(numero)
+    except discord.NotFound:  # alguém apagou
+        return False
+    return True
 
 
 def falta_criar(plano):
@@ -231,8 +258,8 @@ def mostrar_plano(servidor, plano):
         print("\nCargos")
         for cargo, existe in plano["cargos"]:
             print(f"  {'=' if existe else '+'} {cargo['nome']}")
-        for bloco, existe in plano["blocos"]:
-            print(f"\n{'=' if existe else '+'} {bloco}")
+        for bloco, existe in [(None, True), *plano["blocos"]]:
+            print(f"\n{'=' if existe else '+'} {bloco or 'Topo da lista'}")
             for canal, achado in plano["canais"]:
                 if canal["bloco"] != bloco:
                     continue
@@ -287,7 +314,7 @@ async def criar(cliente, servidor, plano, trocar_icone):
     bot = servidor.self_role or discord.Object(cliente.user.id, type=discord.Member)
     for canal, existe in plano["canais"]:
         if not existe:
-            comum = dict(category=blocos[canal["bloco"]], reason=MOTIVO,
+            comum = dict(category=blocos.get(canal["bloco"]), reason=MOTIVO,
                          overwrites=sobrescritas(canal, cargos, servidor.default_role, bot))
             if canal.get("voz"):
                 existe = await servidor.create_voice_channel(
@@ -324,7 +351,8 @@ async def vestir(cliente):
         print(f"  nome {nome}")
 
     # Os emojis que as páginas usam vão antes delas.
-    usados = {"onryu_sim", "onryu_nao", "onryu_pessoa"}
+    usados = {"onryu_sim", "onryu_nao"}.union(
+        emoji for pagina in visual.BOTOES.values() for linha in pagina.values() for _, _, emoji, _ in linha)
     await criar_emojis(servidor, registro, [a for a in plano["emojis"] if a.stem in usados])
     emojis = {e.name: e for e in await servidor.fetch_emojis()}
     textos = {c["nome"]: canal for c, canal in plano["canais"] if canal and not c.get("voz")}
@@ -369,9 +397,14 @@ async def publicar_pagina(cliente, servidor, registro, canal, destino, ids, emoj
         marcar(registro, f"pagina:{canal['nome']}", {"id": mensagem.id, "versao": None})
     if canal.get("fixar") and not mensagem.pinned:
         await mensagem.pin(reason=MOTIVO)
-    # Sai o texto solto da versão antiga (nas regras, ou fixado) e o aviso de "fixou uma mensagem".
+    # Sai o que ela substitui: texto solto de versão antiga, outra cópia dela e o aviso de "fixou uma mensagem".
+    # O que alguém fixou por conta própria, como um ranking, fica.
+    meus = set(botoes(pagina.children))
     async for velha in destino.history(limit=50):
-        substituida = canal["nome"] == "regras" or velha.pinned or velha.type is discord.MessageType.pins_add
+        solta = not (velha.components or velha.embeds or velha.attachments)
+        copia = meus.intersection(botoes(velha.components))
+        substituida = (canal["nome"] == "regras" or velha.type is discord.MessageType.pins_add
+                       or velha.pinned and (solta or copia))
         if velha.author.id == cliente.user.id and velha.id != mensagem.id and substituida:
             await velha.delete()
     marcar(registro, f"pagina:{canal['nome']}", {"id": mensagem.id, "versao": visual.versao(canal)})

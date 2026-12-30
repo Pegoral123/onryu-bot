@@ -1,5 +1,6 @@
 """Call na hora: entrou em "Criar call", nasce uma call da pessoa. Quando esvazia, ela some.
 
+O menu, o Bora e o SOS também abrem uma. Como aí a pessoa pode nem tá em call, ela espera vazia por uns minutos.
 No chat da call sai um botão pra mudar o nome e o limite. O dono também muda pela engrenagem do canal,
 e essa parte funciona até com o bot desligado.
 Não usa banco de dados: o dono vai escrito no botão, e é por ele que o bot reconhece as calls quando religa.
@@ -8,19 +9,22 @@ import asyncio
 import contextlib
 import logging
 import re
+from datetime import timedelta
 
 import discord
 from discord import ui
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 import visual
-from montar import chave
-from recursos.comum import achar, botoes, e_lideranca, separar_apelido
+from montar import botoes, chave
+from recursos.apresentacao import e_membro
+from recursos.comum import achar, e_lideranca, separar_apelido, sem_parar
 
 ENTRADA = "Criar call"  # o canal onde se entra pra criar; quem vê ele tá no estrutura.py
 ICONE = "🔊"
 LIMITES = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20}  # o que aparece pra escolher
 MARCA = r"onryu:call:(\d+)"
+ESPERA = 15  # minutos que uma call aberta por botão fica vazia, esperando alguém entrar
 JA_SAIU = 40032  # como o Discord avisa que a pessoa não tá mais em call nenhuma
 
 DO_DONO = discord.PermissionOverwrite(view_channel=True, connect=True, manage_channels=True)
@@ -37,6 +41,10 @@ def com_icone(nome):
 
 def sem_icone(nome):
     return nome.split("・", 1)[-1]
+
+
+def sobrou(call):
+    return not call.members and discord.utils.utcnow() - call.created_at > timedelta(minutes=ESPERA)
 
 
 def painel(nome, limite, dono_id):
@@ -107,6 +115,12 @@ class Calls(commands.Cog):
     async def cog_load(self):
         self.bot.add_dynamic_items(Ajustar)
 
+    async def cog_unload(self):
+        self.varrer.cancel()
+
+    def entrada_de(self, servidor):
+        return achar((c for c in servidor.voice_channels if c.id not in self.donos), ENTRADA)
+
     @commands.Cog.listener()
     async def on_ready(self):
         """Ligou, ou a internet caiu e voltou: arruma o que aconteceu enquanto isso."""
@@ -115,14 +129,22 @@ class Calls(commands.Cog):
                 dono_id = await self.dono_da(canal)
                 if dono_id:
                     self.donos[canal.id] = dono_id
-                    if not canal.members:
-                        await self.apagar(canal)
-            entrada = achar((c for c in servidor.voice_channels if c.id not in self.donos), ENTRADA)
+            entrada = self.entrada_de(servidor)
             if entrada is None:
                 print(f'Não achei o canal "{ENTRADA}" em {servidor.name}. Abre o onryu.bat pra criar.')
                 continue
             for membro in list(entrada.members):
-                await self.criar(membro, entrada)
+                await self.receber(membro)
+        if not self.varrer.is_running():
+            self.varrer.start()
+
+    @tasks.loop(minutes=5)
+    async def varrer(self):
+        """Apaga as que esvaziaram com o bot desligado e as abertas por botão onde ninguém entrou."""
+        for call in [canal for servidor in self.bot.guilds for canal in servidor.voice_channels]:
+            if call.id in self.donos and sobrou(call):
+                with sem_parar("as calls vazias"):
+                    await self.apagar(call)
 
     async def dono_da(self, canal):
         """Quem criou, se for uma call daqui. O chat só é lido se alguém tem permissão própria no canal."""
@@ -142,31 +164,47 @@ class Calls(commands.Cog):
             await self.apagar(antes.channel)
         entrou = depois.channel
         if entrou and entrou.id not in self.donos and chave(entrou.name) == chave(ENTRADA) and not membro.bot:
-            await self.criar(membro, entrou)
+            await self.receber(membro)
 
-    async def criar(self, membro, entrada):
+    async def receber(self, membro):
+        """Entrou em Criar call: abre a dela e leva ela pra lá."""
         if membro.id in self.criando:  # entrou, saiu e entrou de novo antes de ficar pronta
             return
         self.criando.add(membro.id)
-        nome, call = f"Call de {separar_apelido(membro)[0]}", None
-        servidor = entrada.guild
         try:
-            call = await servidor.create_voice_channel(
-                com_icone(nome), category=entrada.category, reason=f"{membro} entrou em {ENTRADA}",
-                overwrites={**entrada.overwrites, servidor.self_role or servidor.me: DO_BOT, membro: DO_DONO})
-            self.donos[call.id] = membro.id
-            await membro.move_to(call)
-        except discord.HTTPException as erro:
-            if call:
+            call = await self.abrir(membro, f"Call de {separar_apelido(membro)[0]}")
+            if call and not await self.levar(membro, call):
                 await self.apagar(call)
-            if erro.code != JA_SAIU:
-                log.warning("Não criei a call de %s (%s). O cargo do bot precisa de 'Gerenciar canais', "
-                            "'Mover membros' e 'Conectar'.", membro, erro)
-            return
         finally:
             self.criando.discard(membro.id)
-        with contextlib.suppress(discord.NotFound):  # saiu tão rápido que a call já sumiu
-            await call.send(view=painel(nome, 0, membro.id))
+
+    async def abrir(self, dono, nome, limite=0):
+        """Cria uma call da pessoa, com o painel no chat. Devolve None se não deu."""
+        servidor, entrada = dono.guild, self.entrada_de(dono.guild)
+        if entrada is None:
+            return None
+        try:
+            call = await servidor.create_voice_channel(
+                com_icone(nome), category=entrada.category, user_limit=limite, reason=f"Call pra {dono}",
+                overwrites={**entrada.overwrites, servidor.self_role or servidor.me: DO_BOT, dono: DO_DONO})
+            self.donos[call.id] = dono.id
+            await call.send(view=painel(nome, limite, dono.id))
+        except discord.HTTPException as erro:
+            log.warning("Não abri a call de %s (%s). O cargo do bot precisa de 'Gerenciar canais', 'Mover "
+                        "membros' e 'Conectar'.", dono, erro)
+            return None
+        return call
+
+    async def levar(self, membro, call):
+        """Devolve False se não deu, quase sempre porque a pessoa já saiu de call."""
+        try:
+            await membro.move_to(call)
+        except discord.HTTPException as erro:
+            if erro.code != JA_SAIU:
+                log.warning("Não levei %s pra call dela (%s). O cargo do bot precisa de 'Mover membros' e "
+                            "'Conectar'.", membro, erro)
+            return False
+        return True
 
     async def apagar(self, call):
         if self.donos.pop(call.id, None) is None:
@@ -192,6 +230,26 @@ class Calls(commands.Cog):
         troca = self.trocando[call.id] = asyncio.create_task(trocar())
         await asyncio.wait({troca}, timeout=5)
         return troca.done()
+
+
+async def abrir_pelo_menu(interacao):
+    membro, calls = interacao.user, interacao.client.get_cog("Calls")
+    if not e_membro(membro):
+        await interacao.response.send_message("Só quem já é do clã abre call.", ephemeral=True)
+        return
+    await interacao.response.defer(ephemeral=True, thinking=True)
+    call = next((c for c in interacao.guild.voice_channels if calls.donos.get(c.id) == membro.id), None)
+    if call:
+        resposta = f"Você já tem uma aberta: {call.mention}."
+    elif call := await calls.abrir(membro, f"Call de {separar_apelido(membro)[0]}"):
+        if membro.voice and await calls.levar(membro, call):
+            resposta = f"Te levei pra {call.mention}. O nome e o limite mudam no chat dela."
+        else:
+            resposta = (f"Tá aberta: {call.mention}. O nome e o limite mudam no chat dela. Se ninguém entrar em "
+                        f"{ESPERA} minutos, ela some.")
+    else:
+        resposta = f"Não consegui abrir a call. Tenta entrar no canal {ENTRADA}."
+    await interacao.followup.send(resposta, ephemeral=True)
 
 
 async def setup(bot):

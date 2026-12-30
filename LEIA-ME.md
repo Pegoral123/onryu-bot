@@ -100,25 +100,35 @@ Depois de montar:
 
 O que ele faz:
 
+- **Menu do clã**: a mensagem fixada no #geral tem um botão pra cada coisa. O `/menu` abre os mesmos botões em qualquer canal, só pra quem digitou.
 - Quem entra no servidor ganha **Recruta** e é chamado no #apresentação.
 - A pessoa clica em **Preencher ficha**: nick, ID no jogo, horário, anos de prisão e no que manda bem. O nick e o ID viram o apelido dela no servidor, assim: `pegoral | 10482736`.
 - Depois da call, um Oficial ou o Líder clica em **Já se apresentou em call** e diz quem chamou. A pessoa vira **Lutador** e a carteirinha dela sai no #geral.
 - Quem já é do clã também pode preencher. A carteirinha sai junto com a ficha, sem precisar de liberação.
 - Mudou de nick ou subiu os anos de prisão? Preenche de novo. A ficha já abre com o que tinha, e tudo muda junto.
 - `/ids` lista o ID no jogo do clã todo, com quem tá na tua call em primeiro. Dá pra pedir o de uma pessoa só. Só quem digitou vê a resposta.
+- **Botão direito na pessoa > Apps > Ver ficha** mostra a carteirinha e o ID dela, pronto pra copiar. No celular, é segurar o dedo na pessoa.
+- **Bora** (botão do menu ou `/bora`): avisa no #geral que você quer jogar. Fechou 3, ele chama os três com os IDs e abre a call do trio. O convite some sozinho em 1 hora.
+- **SOS** (botão do menu ou `/sos`): tão atacando tua base. Ele chama no #ação quem tá online, com teu ID, e abre uma call. Quem vai clica em **Tô indo**.
+- **Meus avisos** (botão do menu): cada um marca do que quer ser chamado: Bora, SOS até offline, wipe e atualização do jogo. Cada aviso é um cargo com 🔔, sem permissão nenhuma.
+- **Placar**: os dois canais travados no topo da lista mostram o saldo do clã e quanto falta pro wipe. O bot troca o nome deles sozinho.
+- **Marcar wipe** (liderança, na mensagem fixada do #liderança): copia o SERVER LIFETIME do menu do jogo, em cima do RUN. Cada servidor dura 7 dias, então o bot faz a conta, conta os dias na lateral e avisa um dia antes e na hora. Depois do wipe, marca de novo com o servidor novo.
+- **Marcar reunião** (liderança, no mesmo lugar): escolhe dia, hora e assunto. Ele avisa o clã no #avisos, chama de novo na hora e anota quem passou pelo canal de voz Reunião. Quem não pode ir clica em **Não vou poder**. Quando a call fica 15 minutos vazia, a liderança recebe quem foi, quem avisou e quem faltou.
 - `/ranking` mostra quem tem mais anos de prisão, pelo que cada um pôs na ficha. O botão **Atualizar meus anos**, embaixo dele, muda o número na ficha, na carteirinha e no ranking.
 - No fim do #caixa fica o painel do **saldo do clã**, com o que ele já banca de disputa. O `/caixa` abre o mesmo painel em outro canal, só pra quem digitou.
   - **Registrar venda** (qualquer um do clã): põe o total, marca quem participou e, se tiver, o print. O bot separa os 20%, divide o resto igual e posta o recibo. Se a divisão não for exata, o que sobra fica pro clã.
   - **Cancelar venda**, embaixo do recibo: quem registrou ou a liderança. A parte do clã sai do saldo.
   - **Mexer no saldo** (liderança): lança gasto, entrada, ou acerta o valor. É por ele que se põe o saldo de hoje e se zera no wipe.
-- No **#atualizações** ele avisa quando o ROB RUN atualiza. De 15 em 15 minutos olha a página do jogo na Steam e, se saiu update ou hotfix, posta o que mudou com o link da nota original. Não marca ninguém, e prêmio ou promoção fica de fora.
+- No **#atualizações** ele avisa quando o ROB RUN atualiza. De 15 em 15 minutos olha a página do jogo na Steam e, se saiu update ou hotfix, posta o que mudou com o link da nota original. Só chama quem marcou **Atualização**, e prêmio ou promoção fica de fora.
   - **Pra sair em português** ele usa o DeepL, que tem plano grátis (Developer: 1 milhão de letras no total, e as notas gastam umas 10 mil por mês). O `subir.bat` pede a chave uma vez.
   - **Sem a chave**, ou se o DeepL falhar, a nota sai em inglês. Quando a tradução funcionar, ele troca na mesma mensagem.
-- Quem entra em **➕・Criar call** ganha uma call na hora, e ela some quando esvazia. No chat dela tem o botão **Nome e limite**. O dono também muda pela engrenagem do canal.
+- Quem entra em **➕・Criar call** ganha uma call na hora, e ela some quando esvazia. No chat dela tem o botão **Nome e limite**. O dono também muda pela engrenagem do canal. Dá pra abrir pelo menu também: aí ela espera 15 minutos alguém entrar.
 
 O saldo não fica em banco de dados: é o último valor escrito pelo bot no #caixa, como num extrato. Por isso, não apaga as mensagens dele lá. Os 20% e o preço de cada disputa se mudam no começo do `recursos/caixa.py`. De quanto em quanto tempo ele olha a Steam, no começo do `recursos/atualizacoes.py`.
 
-O Criar call só funciona com o bot ligado: com ele desligado, é um canal de voz comum. As calls que já existem continuam, e quando ele religa apaga as que ficaram vazias. Quem pode usar é o `ve` do canal no `estrutura.py`, e as opções de limite estão no começo do `recursos/calls.py`.
+A data do wipe e as reuniões também não ficam em banco: elas moram nos avisos do #avisos. Apagou o aviso, acabou a contagem ou a reunião. Se a Kefir mudar os 7 dias do servidor, o número tá no começo do `recursos/wipe.py`.
+
+O Criar call só funciona com o bot ligado: com ele desligado, é um canal de voz comum. As calls que já existem continuam, e depois que ele religa as vazias somem em alguns minutos. Quem pode usar é o `ve` do canal no `estrutura.py`, e as opções de limite estão no começo do `recursos/calls.py`.
 
 Pra ver um exemplo sem ligar o bot, roda `python -m recursos.carteirinha` ou `python -m recursos.ranking`. O título do ranking, "Ficha suja", se muda no `recursos/ranking.py`. A fonte dela é a Dela Gothic One, livre pra usar (licença em `fontes/OFL.txt`).
 
@@ -130,7 +140,10 @@ Pra dar uma função nova ao bot, cria um arquivo em `recursos` e põe o nome na
 
 - **"O aplicativo não respondeu"**: o bot tá desligado. Abre o `onryu.bat` e deixa a janela aberta (ou, se ele roda na Discloud, abre o `subir.bat`). Trocar o nome ou a foto do bot não causa isso.
 - **O bot não troca o apelido**: liga **Gerenciar apelidos** no cargo dele e deixa esse cargo acima dos outros. No dono do servidor o Discord nunca deixa: ele troca o próprio na mão.
-- **O `/ids`, o `/ranking` ou o `/caixa` não aparece**: fecha e abre o Discord. Se continuar, olha o registro no painel da Discloud, que o bot diz por que não entrou.
+- **"Esta interação falhou" num botão do menu**: o bot que tá na Discloud ainda é o antigo. Abre o `subir.bat`.
+- **Falta o placar, ou o Meus avisos diz que falta cargo**: abre o `onryu.bat`, que ele cria.
+- **O saldo da lateral tá atrasado**: o Discord só deixa trocar o nome de um canal 2 vezes a cada 10 minutos. Ele se acerta sozinho, e no #caixa o número tá sempre certo.
+- **Um comando com barra ou o Ver ficha não aparece**: fecha e abre o Discord. Se continuar, olha o registro no painel da Discloud, que o bot diz por que não entrou.
 - **Não saiu nada no #atualizações**: quem cria o canal é o `onryu.bat`. Se ele já existe, olha o registro no painel da Discloud, que o bot escreve lá se a Steam ou o DeepL recusar.
 - **O Criar call não cria**: o bot tá desligado, ou o cargo dele não tem **Gerenciar canais**, **Mover membros** e **Conectar**. A janela do bot (ou o registro no painel da Discloud) diz qual foi o caso.
 - **O bot não troca o cargo**: em Configurações do servidor > Cargos, o cargo do bot tem que estar acima de Recruta e Lutador.

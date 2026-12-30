@@ -107,11 +107,12 @@ async def descer_painel(canal, saldo):
             await mensagem.delete()
 
 
-async def lancar(canal, saldo, quem, linha, conteudo=None, **mensagem):
-    """Escreve uma linha no extrato, com o saldo que ficou, e desce o painel."""
-    linha.set_footer(text=f"Por {separar_apelido(quem)[0]} | Saldo do clã: {com_ponto(saldo)}")
+async def lancar(interacao, canal, saldo, linha, conteudo=None, **mensagem):
+    """Escreve uma linha no extrato, com o saldo que ficou, e atualiza o painel e o placar da lateral."""
+    linha.set_footer(text=f"Por {separar_apelido(interacao.user)[0]} | Saldo do clã: {com_ponto(saldo)}")
     linha.timestamp = discord.utils.utcnow()
     await canal.send(conteudo, embed=linha, **mensagem)
+    interacao.client.dispatch("placar_mudou")
     try:
         await descer_painel(canal, saldo)
     except discord.HTTPException as erro:  # a linha já foi, então o saldo tá certo. O painel se ajeita na próxima
@@ -164,7 +165,7 @@ class Venda(Formulario, title="Registrar venda"):
         recibo.add_field(name="Participaram", value=str(len(gente)))
         arquivos, aviso = await self.pegar_print()
         async with UMA_CONTA_POR_VEZ:
-            await lancar(canal, await ler_saldo(canal) + parte, interacao.user, recibo,
+            await lancar(interacao, canal, await ler_saldo(canal) + parte, recibo,
                          f"{com_ponto(cada)} pra cada: {' '.join(p.mention for p in gente)}", files=arquivos,
                          view=ui.View(timeout=None).add_item(Cancelar(parte, interacao.user.id)))
         await interacao.followup.send(f"Recibo no {canal.mention}: {com_ponto(parte)} pro clã e {com_ponto(cada)} "
@@ -254,7 +255,7 @@ class Cancelamento(Formulario, title="Cancelar venda"):
                                   description=self.motivo.component.value)
             venda.title, venda.colour = f"~~{venda.title}~~ cancelada", None
             await recibo.edit(embed=venda, view=None)
-            await lancar(canal, await ler_saldo(canal) - self.parte, interacao.user, linha, reference=recibo)
+            await lancar(interacao, canal, await ler_saldo(canal) - self.parte, linha, reference=recibo)
         await interacao.followup.send("Cancelada, e o saldo já voltou.", ephemeral=True)
 
 
@@ -296,7 +297,7 @@ class Ajuste(Formulario, title="Mexer no saldo do clã"):
             depois = {"gasto": antes - valor, "entrada": antes + valor, "acerto": valor}[tipo]
             titulo = {"gasto": "Saiu", "entrada": "Entrou", "acerto": "Saldo acertado pra"}[tipo]
             linha = discord.Embed(title=f"{titulo} {com_ponto(valor)}", description=motivo, colour=visual.AZUL)
-            await lancar(canal, depois, interacao.user, linha)
+            await lancar(interacao, canal, depois, linha)
         await interacao.followup.send(f"Feito. O saldo do clã agora é {com_ponto(depois)}.", ephemeral=True)
 
 
