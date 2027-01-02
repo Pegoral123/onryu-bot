@@ -15,7 +15,7 @@ from discord import ui
 PASTA = Path(__file__).parent
 IMAGENS = PASTA / "imagens"
 AMARELO, VERDE, AZUL = 0xFFC20E, 0x2EB867, 0x5B78F0  # as cores da bandeira, clareadas pro tema escuro
-BOTAO_DA_FICHA = "onryu:ficha"
+BOTAO_DA_FICHA, BOTAO_DO_ACEITE = "onryu:ficha", "onryu:aceito"
 SEM_EMOJI = {"onryu_sim": "✅", "onryu_nao": "❌"}  # se o emoji do clã não existir no servidor
 FORMATO = 1  # aumenta quando o jeito de montar muda, pra todas as páginas serem refeitas
 
@@ -26,6 +26,7 @@ CRIAR_CALL = ("Criar call", COR.primary, "onryu_fala", "onryu:menu:call")
 EDITAR_CALL = ("Editar call", COR.secondary, "onryu_fala", "onryu:menu:editar")
 MEUS_AVISOS = ("Meus avisos", COR.secondary, "onryu_alerta", "onryu:menu:avisos")
 ABRIR_MENU = ("Abrir o menu", COR.secondary, "onryu_casa", "onryu:menu:abrir")
+LI_E_ACEITO = ("Li e aceito", COR.success, "onryu_sim", BOTAO_DO_ACEITE)
 BOTOES = {
     "ficha": {"": [("Preencher ficha", COR.success, "onryu_pessoa", BOTAO_DA_FICHA)]},
     "menu": {
@@ -106,7 +107,7 @@ def so_os_botoes(pagina, emojis):
 
 
 def atalhos(emojis, *botoes):
-    """Botões do menu soltos embaixo de uma mensagem comum."""
+    """Botões soltos embaixo de uma mensagem comum."""
     linha = ui.View(timeout=None)
     for botao in botoes:
         linha.add_item(desenhar_botao(botao, emojis))

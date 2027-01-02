@@ -1,13 +1,14 @@
 """Apresentação de novato (regra 7: ninguém entra escondido).
 
 1. Entrou no servidor: ganha o cargo Recruta e é chamado no #apresentação.
-2. Clica no botão e preenche a ficha. O nick e o ID do jogo viram o apelido dela no servidor.
-3. Depois da call, a liderança clica em "Já se apresentou em call" e diz quem chamou: a pessoa
-   vira Lutador, e a carteirinha dela sai no #geral com os primeiros passos.
+2. Clica no botão e preenche a ficha. No fim aparecem os primeiros passos, só pra ela.
+3. Clica em "Li e aceito", e só aí a ficha sai. O nick e o ID do jogo viram o apelido dela no servidor.
+4. Depois da call, a liderança clica em "Já se apresentou em call" e diz quem chamou: a pessoa
+   vira Lutador, e a carteirinha dela sai no #geral.
 
-Quem já é do clã também pode preencher: a carteirinha sai junto com a ficha. Preencher de novo
-abre o formulário com o que já tinha e atualiza a mesma ficha.
-Não usa banco de dados. Tudo que o bot precisa lembrar está na própria ficha.
+Quem já é do clã também pode preencher: não passa pelo aceite, e a carteirinha sai junto com a ficha.
+Preencher de novo abre o formulário com o que já tinha e atualiza a mesma ficha.
+Não usa banco de dados. Tudo que o bot precisa lembrar está na própria ficha, até o dia do aceite.
 """
 import asyncio
 import contextlib
@@ -24,7 +25,7 @@ import visual
 from estrutura import CANAIS
 from montar import chave, texto_do_canal
 from recursos.carteirinha import desenhar, limpar
-from recursos.comum import (Corrigir, achar, cargos_de, com_ponto, e_lideranca, emojis_de, separar_apelido,
+from recursos.comum import (Corrigir, achar, agora, cargos_de, com_ponto, e_lideranca, emojis_de, separar_apelido,
                             tem_botao, valor)
 
 CANAL = "apresentação"
@@ -33,7 +34,12 @@ CARGO_DE_ENTRADA = "Recruta"
 CARGO_DE_MEMBRO = "Lutador"
 
 # Os campos da ficha. É por estes nomes que o bot relê uma ficha antiga.
-ID, ANOS, HORARIO, MANDA_BEM, QUEM_CHAMOU = "ID no jogo", "Anos de prisão", "Horário", "Manda bem em", "Quem chamou"
+ID, ANOS, HORARIO, MANDA_BEM = "ID no jogo", "Anos de prisão", "Horário", "Manda bem em"
+ACEITOU, QUEM_CHAMOU = "Leu e aceitou", "Quem chamou"
+
+# id da pessoa -> (respostas, boas-vindas): ficha preenchida que ainda espera o "Li e aceito". Se o bot reiniciar
+# nesse meio tempo, ela preenche de novo.
+RASCUNHOS = {}
 
 AMARELO, VERDE = visual.AMARELO, visual.VERDE
 UMA_POR_VEZ = asyncio.Lock()  # cada desenho usa uns 20 MB, e hospedagem grátis dá 100 MB pro bot todo
@@ -197,48 +203,100 @@ class Ficha(ui.Modal, title="Ficha do clã"):  # o Discord só aceita 5 campos p
             await interacao.response.send_message(f"Não achei o canal #{CANAL}.", ephemeral=True)
             return
         await interacao.response.defer(ephemeral=True)
+        if e_membro(membro) or await ja_aceitou(membro, canal):
+            await interacao.followup.send(await enviar(membro, canal, respostas, self.convite), ephemeral=True)
+            return
+        RASCUNHOS[membro.id] = respostas, self.convite
+        await interacao.followup.send("Falta só isto pra tua ficha ir pra liderança. Lê e clica no botão:",
+                                      embed=primeiros_passos(interacao.guild), ephemeral=True,
+                                      view=visual.atalhos(emojis_de(interacao.guild), visual.LI_E_ACEITO))
 
-        ja_e_do_cla = e_membro(membro)
-        antiga = await ficha_de(membro, canal)
-        ficha = antiga.embeds[0] if antiga else discord.Embed(
-            colour=VERDE if ja_e_do_cla else AMARELO,
-            description=f"{membro.mention} é do clã." if ja_e_do_cla else f"{membro.mention} quer entrar no clã.")
-        quem_chamou = valor(ficha, QUEM_CHAMOU)
-        ficha.title = respostas["nick"]
-        ficha.clear_fields()
-        ficha.add_field(name=ID, value=f"`{numero}`")
-        ficha.add_field(name=ANOS, value=com_ponto(anos))
-        ficha.add_field(name=HORARIO, value=respostas["horario"])
-        ficha.add_field(name=MANDA_BEM, value=respostas["manda_bem"])
-        if quem_chamou:
-            ficha.add_field(name=QUEM_CHAMOU, value=quem_chamou)
 
-        apelido = apelido_com_id(respostas["nick"], numero)
-        apelido_ok = await trocar_apelido(membro, apelido)
-        arquivos = await com_carteirinha(membro, ficha)
-        if antiga:  # preencheu de novo: atualiza, não duplica
-            await antiga.edit(embed=ficha, attachments=arquivos)
-        elif ja_e_do_cla:
-            await canal.send(embed=ficha, files=arquivos)
-        else:
-            await canal.send(embed=ficha, view=botoes_da_ficha(membro.id))
+# ---------------------------------------------------------------- aceite e envio
+def primeiros_passos(servidor):
+    """O que o novato lê e aceita no fim da ficha. O texto é o textos/primeiros_passos.md."""
+    ids = {c["nome"]: canal.id for c in CANAIS if (canal := achar(servidor.text_channels, c["nome"]))}
+    texto = texto_do_canal({"texto": "primeiros_passos.md", "ve": "todos"}, ids)
+    return discord.Embed(title="Primeiros passos", description=texto, colour=AMARELO)
 
-        bonito = discord.utils.escape_markdown(apelido)
-        resposta = "Ficha atualizada." if antiga else "Ficha enviada."
-        if apelido_ok:
-            resposta += f" Teu apelido aqui agora é **{bonito}**."
-        elif membro.id == interacao.guild.owner_id:
-            resposta += (f" Você é o dono do servidor, e nele o Discord não deixa bot mexer no apelido. Põe "
-                         f"**{bonito}** na mão: clica no nome do servidor e vai em Editar perfil do servidor.")
-        else:
-            resposta += (f" Só não consegui trocar teu apelido. Põe **{bonito}** você mesmo, "
-                         "pra galera saber quem fala na call.")
-        if not ja_e_do_cla:
-            resposta += " Agora é só se apresentar pro clã em call."
-        await interacao.followup.send(resposta, ephemeral=True)
-        if self.convite and not self.convite.pinned:
-            with contextlib.suppress(discord.NotFound):  # já tinha apagado numa ficha anterior
-                await self.convite.delete()
+
+async def ja_aceitou(membro, canal):
+    """Novato que refaz a ficha não precisa aceitar de novo."""
+    antiga = await ficha_de(membro, canal)
+    return bool(antiga and valor(antiga.embeds[0], ACEITOU))
+
+
+async def enviar(membro, canal, respostas, convite, aceitou=False):
+    """Manda a ficha, ou atualiza a que já existe, e troca o apelido. Devolve o que responder pra pessoa."""
+    numero, anos, _ = conferir(respostas)
+    ja_e_do_cla = e_membro(membro)
+    antiga = await ficha_de(membro, canal)
+    ficha = antiga.embeds[0] if antiga else discord.Embed(
+        colour=VERDE if ja_e_do_cla else AMARELO,
+        description=f"{membro.mention} é do clã." if ja_e_do_cla else f"{membro.mention} quer entrar no clã.")
+    ficam = {nome: valor(ficha, nome) for nome in (ACEITOU, QUEM_CHAMOU)}
+    if aceitou:
+        ficam[ACEITOU] = f"<t:{int(agora().timestamp())}:f>"
+    ficha.title = respostas["nick"]
+    ficha.clear_fields()
+    ficha.add_field(name=ID, value=f"`{numero}`")
+    ficha.add_field(name=ANOS, value=com_ponto(anos))
+    ficha.add_field(name=HORARIO, value=respostas["horario"])
+    ficha.add_field(name=MANDA_BEM, value=respostas["manda_bem"])
+    for nome, texto in ficam.items():
+        if texto:
+            ficha.add_field(name=nome, value=texto)
+
+    apelido = apelido_com_id(respostas["nick"], numero)
+    apelido_ok = await trocar_apelido(membro, apelido)
+    arquivos = await com_carteirinha(membro, ficha)
+    if antiga:  # preencheu de novo: atualiza, não duplica
+        await antiga.edit(embed=ficha, attachments=arquivos)
+    elif ja_e_do_cla:
+        await canal.send(embed=ficha, files=arquivos)
+    else:
+        await canal.send(embed=ficha, view=botoes_da_ficha(membro.id))
+    RASCUNHOS.pop(membro.id, None)
+    if convite and not convite.pinned:
+        with contextlib.suppress(discord.NotFound):  # já tinha apagado numa ficha anterior
+            await convite.delete()
+
+    bonito = discord.utils.escape_markdown(apelido)
+    resposta = "Ficha atualizada." if antiga else "Ficha enviada."
+    if apelido_ok:
+        resposta += f" Teu apelido aqui agora é **{bonito}**."
+    elif membro.id == membro.guild.owner_id:
+        resposta += (f" Você é o dono do servidor, e nele o Discord não deixa bot mexer no apelido. Põe "
+                     f"**{bonito}** na mão: clica no nome do servidor e vai em Editar perfil do servidor.")
+    else:
+        resposta += (f" Só não consegui trocar teu apelido. Põe **{bonito}** você mesmo, "
+                     "pra galera saber quem fala na call.")
+    if not ja_e_do_cla:
+        resposta += " Agora é só se apresentar pro clã em call."
+    return resposta
+
+
+class BotaoDoAceite(ui.Button):
+    def __init__(self):
+        super().__init__(label="Li e aceito", custom_id=visual.BOTAO_DO_ACEITE)
+
+    async def callback(self, interacao):
+        membro, canal = interacao.user, achar(interacao.guild.text_channels, CANAL)
+        rascunho = RASCUNHOS.pop(membro.id, None)  # já tira daqui: dois cliques seguidos não mandam duas fichas
+        if rascunho is None:
+            await interacao.response.edit_message(
+                content=f"Essa ficha já foi, ou o bot reiniciou no meio. Se ela não apareceu no #{CANAL}, clica em "
+                        "**Preencher ficha** de novo.", embed=None, view=None)
+            return
+        await interacao.response.defer()
+        try:
+            resposta = await enviar(membro, canal, *rascunho, aceitou=True)
+        except Exception:
+            RASCUNHOS[membro.id] = rascunho  # o botão continua ali, pra pessoa tentar de novo
+            await interacao.followup.send("Não consegui mandar tua ficha. Espera um pouco e clica de novo.",
+                                          ephemeral=True)
+            raise
+        await interacao.edit_original_response(content=resposta, embed=None, view=None)
 
 
 # ---------------------------------------------------------------- botões
@@ -248,23 +306,15 @@ class BotaoDaFicha(ui.Button):
                          custom_id=visual.BOTAO_DA_FICHA, emoji=emoji)
 
     async def callback(self, interacao):
-        antes = {}
+        antes, _ = RASCUNHOS.get(interacao.user.id, ({}, None))
         canal = achar(interacao.guild.text_channels, CANAL)
-        if canal:
+        if canal and not antes:
             # O Discord só espera 3 segundos. Se procurar a ficha antiga demorar, abre vazia mesmo.
             with contextlib.suppress(asyncio.TimeoutError, discord.HTTPException):
                 if antiga := await asyncio.wait_for(ficha_de(interacao.user, canal), 1.5):
                     antes = respostas_de(antiga.embeds[0])
         convite = interacao.message if interacao.channel == canal else None  # no menu não tem o que apagar
         await interacao.response.send_modal(Ficha(convite, antes))
-
-
-def primeiros_passos(servidor):
-    """O guia de quem acabou de entrar no clã, pra ir no send() do anúncio. O texto é o textos/primeiros_passos.md."""
-    ids = {c["nome"]: canal.id for c in CANAIS if (canal := achar(servidor.text_channels, c["nome"]))}
-    texto = texto_do_canal({"texto": "primeiros_passos.md", "ve": CARGO_DE_MEMBRO}, ids)
-    return {"embed": discord.Embed(title="Primeiros passos", description=texto, colour=AMARELO),
-            "view": visual.atalhos(emojis_de(servidor), visual.MEUS_AVISOS, visual.ABRIR_MENU)}
 
 
 class Liberar(ui.DynamicItem[ui.Button], template=r"onryu:liberar:(?P<novato>\d+)"):
@@ -346,7 +396,8 @@ class Liberacao(ui.Modal, title="Liberar novato"):
             texto = f"{membro.mention} se apresentou em call e agora é {CARGO_DE_MEMBRO}."
             if chamou := valor(ficha, QUEM_CHAMOU):
                 texto += f" Quem chamou foi {chamou}, que responde pela indicação até o próximo wipe."
-            await geral.send(texto, file=await carteirinha(membro, ficha), **primeiros_passos(servidor))
+            await geral.send(texto, file=await carteirinha(membro, ficha),
+                             view=visual.atalhos(emojis_de(servidor), visual.MEUS_AVISOS, visual.ABRIR_MENU))
 
 
 def botoes_da_ficha(novato_id):
@@ -361,8 +412,8 @@ class Apresentacao(commands.Cog):
         self.bot = bot
 
     async def cog_load(self):
-        # Todo "Preencher ficha" cai aqui: os das páginas e os das mensagens de antes de reiniciar.
-        self.bot.add_view(ui.View(timeout=None).add_item(BotaoDaFicha()))
+        # Todo "Preencher ficha" e "Li e aceito" cai aqui: os das páginas e os das mensagens de antes de reiniciar.
+        self.bot.add_view(ui.View(timeout=None).add_item(BotaoDaFicha()).add_item(BotaoDoAceite()))
         self.bot.add_dynamic_items(Liberar)
 
     @commands.Cog.listener()

@@ -43,7 +43,7 @@ Edita o arquivo, fecha a janela do bot e abre o `onryu.bat` de novo. Ele mostra 
 | Desenho ao lado de cada regra | `imagens/selos/` e a lista `selos` no `estrutura.py` |
 | Emojis do clã | `imagens/emojis/` (o nome do arquivo vira o nome do emoji) |
 
-O `textos/primeiros_passos.md` é diferente: quem manda ele é o bot, na hora de liberar alguém. Mudou esse, abre o `subir.bat`.
+O `textos/primeiros_passos.md` é diferente: quem mostra ele é o bot, no fim da ficha. Mudou esse, abre o `subir.bat`.
 
 Num texto, `#avisos` vira link pro canal e `:onryu_sim:` vira o emoji. Na página cabem até 10 regras, e da 9ª em diante saem sem desenho.
 
@@ -105,7 +105,8 @@ O que ele faz:
 - **Menu do clã**: a mensagem fixada no #geral tem um botão pra cada coisa. O `/menu` abre os mesmos botões em qualquer canal, só pra quem digitou.
 - Quem entra no servidor ganha **Recruta** e é chamado no #apresentação.
 - A pessoa clica em **Preencher ficha**: nick, ID no jogo, horário, anos de prisão e no que manda bem. O nick e o ID viram o apelido dela no servidor, assim: `pegoral | 10482736`.
-- Depois da call, um Oficial ou o Líder clica em **Já se apresentou em call** e diz quem chamou. A pessoa vira **Lutador** e a carteirinha dela sai no #geral, com os **primeiros passos**: o que ler, o que abriu pra ela e os botões Meus avisos e Abrir o menu.
+- No fim da ficha, o novato vê os **primeiros passos**, só ele: regras, call, canais e menu. A ficha só vai pra liderança depois que ele clica em **Li e aceito**, e a hora do aceite fica anotada nela. Quem já é do clã não passa por isso, e ficha de antes dessa versão continua valendo.
+- Depois da call, um Oficial ou o Líder clica em **Já se apresentou em call** e diz quem chamou. A pessoa vira **Lutador** e a carteirinha dela sai no #geral, com os botões **Meus avisos** e **Abrir o menu**.
 - Quem já é do clã também pode preencher. A carteirinha sai junto com a ficha, sem precisar de liberação.
 - Mudou de nick ou subiu os anos de prisão? Preenche de novo. A ficha já abre com o que tinha, e tudo muda junto.
 - `/ids` lista o ID no jogo do clã todo, com quem tá na tua call em primeiro. Dá pra pedir o de uma pessoa só. Só quem digitou vê a resposta.

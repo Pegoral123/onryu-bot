@@ -18,7 +18,8 @@ Tudo fica a um clique, no menu fixado no #geral. O `/menu` abre os mesmos botõe
 
 1. A pessoa entra no servidor, ganha o cargo **Recruta** e é chamada no #apresentação.
 2. Ela preenche a ficha com nick, ID do jogo, horário, anos de prisão no jogo e no que manda bem. O nick e o ID viram o apelido dela no servidor: `Kuro BR | 10482736`.
-3. Depois da apresentação em call, a liderança clica em **Já se apresentou em call**. A pessoa vira **Lutador**, os canais do clã abrem e a carteirinha dela sai no #geral, com a foto do Discord dentro do olho. Junto vão os primeiros passos, com atalhos para o menu e para os avisos.
+3. No fim, lê os primeiros passos e clica em **Li e aceito**. Só então a ficha vai para a liderança, com a hora do aceite.
+4. Depois da apresentação em call, a liderança clica em **Já se apresentou em call**. A pessoa vira **Lutador**, os canais do clã abrem e a carteirinha dela sai no #geral, com a foto do Discord dentro do olho e atalhos para o menu e para os avisos.
 
 <p><img src="docs/carteirinha.png" width="600" alt="Carteirinha de exemplo: a foto dentro do olho, o nick, o ID do jogo, os anos de prisão, o horário e no que a pessoa manda bem"></p>
 
@@ -76,7 +77,7 @@ O `estrutura.py` descreve cargos, canais e permissões, e as pastas `textos/` e 
 
 ## Por dentro
 
-- **Sem banco de dados.** Quem guarda tudo é o próprio Discord: a ficha é uma mensagem no #apresentação, o saldo é a última linha do extrato no #caixa, a data do wipe e a lista da reunião estão nos avisos e cada botão carrega o ID de que precisa. Depois de reiniciar, tudo continua valendo.
+- **Sem banco de dados.** Quem guarda tudo é o próprio Discord: a ficha é uma mensagem no #apresentação, o saldo é a última linha do extrato no #caixa, a data do wipe e a lista da reunião estão nos avisos e cada botão carrega o ID de que precisa. Depois de reiniciar, tudo continua valendo. Só a ficha que ainda espera o aceite fica na memória.
 - **Cabe em 100 MB.** As imagens são desenhadas uma por vez, o nick sai letra por letra e os prints passam pelo disco em pedaços. Num teste com esse limite, 4 vendas com print, 3 rankings, 4 fichas, 3 Bora, 3 SOS e 12 consultas ao mesmo tempo ficaram perto de 60 MB.
 - **Uma função por arquivo.** Cada recurso mora em `recursos/`. Para criar outro, basta adicionar o arquivo e pôr o nome na lista do `bot.py`.
 - **Envio automático.** O `subir.py` empacota só o que o bot usa, manda pela API da Discloud e espera ele avisar que ligou. A chave da Discloud não vai junto.
