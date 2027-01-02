@@ -3,7 +3,7 @@
 1. Entrou no servidor: ganha o cargo Recruta e é chamado no #apresentação.
 2. Clica no botão e preenche a ficha. O nick e o ID do jogo viram o apelido dela no servidor.
 3. Depois da call, a liderança clica em "Já se apresentou em call" e diz quem chamou: a pessoa
-   vira Lutador e a carteirinha dela sai no #geral.
+   vira Lutador, e a carteirinha dela sai no #geral com os primeiros passos.
 
 Quem já é do clã também pode preencher: a carteirinha sai junto com a ficha. Preencher de novo
 abre o formulário com o que já tinha e atualiza a mesma ficha.
@@ -24,7 +24,7 @@ import visual
 from estrutura import CANAIS
 from montar import chave, texto_do_canal
 from recursos.carteirinha import desenhar, limpar
-from recursos.comum import (Corrigir, achar, cargos_de, com_ponto, e_lideranca, separar_apelido,
+from recursos.comum import (Corrigir, achar, cargos_de, com_ponto, e_lideranca, emojis_de, separar_apelido,
                             tem_botao, valor)
 
 CANAL = "apresentação"
@@ -259,6 +259,14 @@ class BotaoDaFicha(ui.Button):
         await interacao.response.send_modal(Ficha(convite, antes))
 
 
+def primeiros_passos(servidor):
+    """O guia de quem acabou de entrar no clã, pra ir no send() do anúncio. O texto é o textos/primeiros_passos.md."""
+    ids = {c["nome"]: canal.id for c in CANAIS if (canal := achar(servidor.text_channels, c["nome"]))}
+    texto = texto_do_canal({"texto": "primeiros_passos.md", "ve": CARGO_DE_MEMBRO}, ids)
+    return {"embed": discord.Embed(title="Primeiros passos", description=texto, colour=AMARELO),
+            "view": visual.atalhos(emojis_de(servidor), visual.MEUS_AVISOS, visual.ABRIR_MENU)}
+
+
 class Liberar(ui.DynamicItem[ui.Button], template=r"onryu:liberar:(?P<novato>\d+)"):
     """O id do novato vai dentro do botão, por isso ele funciona depois de reiniciar o bot."""
 
@@ -338,7 +346,7 @@ class Liberacao(ui.Modal, title="Liberar novato"):
             texto = f"{membro.mention} se apresentou em call e agora é {CARGO_DE_MEMBRO}."
             if chamou := valor(ficha, QUEM_CHAMOU):
                 texto += f" Quem chamou foi {chamou}, que responde pela indicação até o próximo wipe."
-            await geral.send(texto, file=await carteirinha(membro, ficha))
+            await geral.send(texto, file=await carteirinha(membro, ficha), **primeiros_passos(servidor))
 
 
 def botoes_da_ficha(novato_id):

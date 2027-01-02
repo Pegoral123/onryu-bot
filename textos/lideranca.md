@@ -4,4 +4,4 @@ Aviso pra:
 Motivo:
 Quem deu:
 ```
-**Marcar reunião** chama o clã, lembra na hora e faz a chamada no canal de voz. **Marcar wipe** liga a contagem: copia o SERVER LIFETIME do menu do jogo, e marca de novo quando o clã trocar de servidor.
+**Marcar reunião** chama o clã, lembra na hora e faz a chamada no canal de voz. **Marcar wipe** liga a contagem: põe o dia que o servidor do jogo começou, o dia que termina e a hora. Trocou de servidor, marca de novo.

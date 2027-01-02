@@ -16,8 +16,8 @@ import visual
 from montar import de_cargo_pra_cima
 from recursos.apresentacao import CARGO_DE_MEMBRO, e_membro
 from recursos.avisos import chamando
-from recursos.comum import (BRASILIA, Corrigir, achar, agora, anotar, e_lideranca, limpo, quem_ta, sem_parar,
-                            separar_apelido, tem_botao)
+from recursos.comum import (BRASILIA, Corrigir, achar, agora, anotar, e_lideranca, ler_hora, limpo, opcoes_de_dia,
+                            quem_ta, sem_parar, separar_apelido, tem_botao)
 
 CANAL, CALL, CANAL_DA_LIDERANCA = "avisos", "Reunião", "liderança"
 CLA = de_cargo_pra_cima(CARGO_DE_MEMBRO)
@@ -28,15 +28,6 @@ TARDE = timedelta(hours=1)  # o bot voltou mais de 1 hora depois do começo: nã
 
 MARCADA, ROLANDO, ACABOU, CANCELADA = "Reunião marcada", "Reunião rolando", "Reunião encerrada", "Reunião cancelada"
 NAO_VAO, FORAM = "Não vão poder", "Apareceram"
-DIAS = ("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
-
-
-def ler_hora(texto):
-    """Aceita "21h", "21h30", "21:30" e "21". Devolve None se não der pra entender."""
-    achado = re.fullmatch(r"([0-9]{1,2})(?:[h:]([0-9]{2}))?(?:h|hs|hrs|hora|horas)?", "".join(texto.lower().split()))
-    if not achado or int(achado[1]) > 23 or int(achado[2] or 0) > 59:
-        return None
-    return time(int(achado[1]), int(achado[2] or 0))
 
 
 class Reuniao:
@@ -70,11 +61,7 @@ class Marcar(ui.Modal, title="Marcar reunião"):
 
     def __init__(self, dia=None, hora=None, assunto=None):
         super().__init__()
-        for i in range(14):
-            data = agora().date() + timedelta(days=i)
-            nome = ("Hoje", "Amanhã")[i] if i < 2 else DIAS[data.weekday()]
-            self.dia.component.add_option(label=f"{nome}, {data:%d/%m}", value=data.isoformat(),
-                                          default=data.isoformat() == dia)
+        self.dia.component.options = opcoes_de_dia(range(14), dia)
         self.hora.component.default, self.assunto.component.default = hora, assunto
 
     async def on_submit(self, interacao):

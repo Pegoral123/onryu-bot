@@ -3,7 +3,7 @@ e guardar lista de gente na própria mensagem."""
 import contextlib
 import logging
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 import discord
 from discord import ui
@@ -11,13 +11,8 @@ from discord import ui
 from montar import botoes, chave
 
 LIDERANCA = ("Oficial", "Líder")
-BRASILIA = timezone(timedelta(hours=-3))  # hospedagem costuma rodar em outro fuso
 
 log = logging.getLogger("onryu")
-
-
-def agora():
-    return datetime.now(BRASILIA)
 
 
 def achar(itens, nome):
@@ -39,6 +34,10 @@ def separar_apelido(membro):
     return achado.groups() if achado else (membro.display_name, None)
 
 
+def emojis_de(servidor):
+    return {emoji.name: emoji for emoji in servidor.emojis}
+
+
 def com_ponto(numero):
     return f"{numero:,}".replace(",", ".")  # 1204 vira 1.204
 
@@ -46,6 +45,38 @@ def com_ponto(numero):
 def limpo(texto):
     """Texto que alguém digitou, sem virar negrito nem chamar ninguém."""
     return discord.utils.escape_mentions(discord.utils.escape_markdown(texto))
+
+
+# ---------------------------------------------------------------- dia e hora
+BRASILIA = timezone(timedelta(hours=-3))  # hospedagem costuma rodar em outro fuso
+DIAS = ("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
+PERTO = {-1: "Ontem", 0: "Hoje", 1: "Amanhã"}
+
+
+def agora():
+    return datetime.now(BRASILIA)
+
+
+def ler_hora(texto):
+    """Aceita "21h", "21h30", "21:30" e "21". Devolve None se não der pra entender."""
+    achado = re.fullmatch(r"([0-9]{1,2})(?:[h:]([0-9]{2}))?(?:h|hs|hrs|hora|horas)?", "".join(texto.lower().split()))
+    if not achado or int(achado[1]) > 23 or int(achado[2] or 0) > 59:
+        return None
+    return time(int(achado[1]), int(achado[2] or 0))
+
+
+def escrever_hora(hora):
+    return f"{hora.hour}h{hora.minute:02}" if hora.minute else f"{hora.hour}h"
+
+
+def opcoes_de_dia(distancias, escolhido=None):
+    """Pro campo de escolher o dia: "Hoje, 30/12", "Sexta, 01/01". distancias: quantos dias de hoje, 0 é hoje."""
+    opcoes = []
+    for distancia in distancias:
+        dia = agora().date() + timedelta(days=distancia)
+        opcoes.append(discord.SelectOption(label=f"{PERTO.get(distancia) or DIAS[dia.weekday()]}, {dia:%d/%m}",
+                                           value=dia.isoformat(), default=dia.isoformat() == escolhido))
+    return opcoes
 
 
 # ---------------------------------------------------------------- mensagens do bot

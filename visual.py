@@ -22,17 +22,20 @@ FORMATO = 1  # aumenta quando o jeito de montar muda, pra todas as páginas sere
 # Os botões de cada página, uma linha por assunto: (texto, cor, emoji do clã, custom_id).
 # Aqui é só o desenho. Quem responde é o recursos/, pelo custom_id.
 COR = discord.ButtonStyle
+CRIAR_CALL = ("Criar call", COR.primary, "onryu_fala", "onryu:menu:call")
+EDITAR_CALL = ("Editar call", COR.secondary, "onryu_fala", "onryu:menu:editar")
+MEUS_AVISOS = ("Meus avisos", COR.secondary, "onryu_alerta", "onryu:menu:avisos")
+ABRIR_MENU = ("Abrir o menu", COR.secondary, "onryu_casa", "onryu:menu:abrir")
 BOTOES = {
     "ficha": {"": [("Preencher ficha", COR.success, "onryu_pessoa", BOTAO_DA_FICHA)]},
     "menu": {
         "Jogar": [("Bora", COR.success, "onryu_trio", "onryu:menu:bora"),
                   ("SOS", COR.danger, "onryu_escudo", "onryu:menu:sos"),
-                  ("Criar call", COR.primary, "onryu_fala", "onryu:menu:call")],
+                  CRIAR_CALL, EDITAR_CALL],
         "Clã": [("Registrar venda", COR.secondary, "onryu_grana", "onryu:venda"),
                 ("IDs", COR.secondary, "onryu_play", "onryu:menu:ids"),
                 ("Ranking", COR.secondary, "onryu_coroa", "onryu:menu:ranking")],
-        "Você": [("Minha ficha", COR.secondary, "onryu_pessoa", BOTAO_DA_FICHA),
-                 ("Meus avisos", COR.secondary, "onryu_alerta", "onryu:menu:avisos")],
+        "Você": [("Minha ficha", COR.secondary, "onryu_pessoa", BOTAO_DA_FICHA), MEUS_AVISOS],
     },
     "lideranca": {"": [("Marcar reunião", COR.primary, "onryu_agenda", "onryu:menu:reuniao"),
                        ("Marcar wipe", COR.primary, "onryu_casa", "onryu:menu:wipe"),
@@ -56,13 +59,17 @@ def versao(canal):
     return conta.hexdigest()[:16]
 
 
+def desenhar_botao(botao, emojis):
+    texto, cor, emoji, custom_id = botao
+    return ui.Button(label=texto, style=cor, emoji=emojis.get(emoji), custom_id=custom_id)
+
+
 def botoes_de(pagina, emojis):
     """As peças com os botões de uma página: o assunto, se tiver, e a linha dele."""
     for assunto, linha in BOTOES[pagina].items():
         if assunto:
             yield ui.TextDisplay(f"**{assunto}**")
-        yield ui.ActionRow(*(ui.Button(label=texto, style=cor, emoji=emojis.get(emoji), custom_id=custom_id)
-                             for texto, cor, emoji, custom_id in linha))
+        yield ui.ActionRow(*(desenhar_botao(botao, emojis) for botao in linha))
 
 
 def montar_pagina(canal, texto, emojis, link_da_ficha):
@@ -96,6 +103,15 @@ def so_os_botoes(pagina, emojis):
     mensagem = ui.LayoutView(timeout=None)
     mensagem.stop()  # pelo mesmo motivo de cima
     return mensagem.add_item(ui.Container(*botoes_de(pagina, emojis), accent_colour=AMARELO))
+
+
+def atalhos(emojis, *botoes):
+    """Botões do menu soltos embaixo de uma mensagem comum."""
+    linha = ui.View(timeout=None)
+    for botao in botoes:
+        linha.add_item(desenhar_botao(botao, emojis))
+    linha.stop()  # pelo mesmo motivo de cima
+    return linha
 
 
 def boas_vindas(membro, botao):

@@ -9,9 +9,16 @@ from discord.ext import commands
 
 import visual
 from recursos import avisos, bora, calls, ids, ranking, reuniao, sos, wipe
+from recursos.comum import emojis_de
 
-FAZ = {"bora": bora.convidar, "sos": sos.pedir, "call": calls.abrir_pelo_menu, "ids": ids.mostrar,
-       "ranking": ranking.mostrar, "avisos": avisos.escolher, "reuniao": reuniao.marcar, "wipe": wipe.marcar}
+
+async def abrir(interacao):
+    await interacao.response.send_message(view=visual.so_os_botoes("menu", emojis_de(interacao.guild)), ephemeral=True)
+
+
+FAZ = {"abrir": abrir, "bora": bora.convidar, "sos": sos.pedir, "call": calls.abrir_pelo_menu, "editar": calls.editar,
+       "ids": ids.mostrar, "ranking": ranking.mostrar, "avisos": avisos.escolher, "reuniao": reuniao.marcar,
+       "wipe": wipe.marcar}
 
 
 class BotaoDoMenu(ui.DynamicItem[ui.Button], template=r"onryu:menu:(?P<nome>[a-z]+)"):
@@ -36,8 +43,7 @@ class Menu(commands.Cog):
 
     @app_commands.command(description="Tudo que o bot faz, em botão")
     async def menu(self, interacao: discord.Interaction):
-        emojis = {emoji.name: emoji for emoji in interacao.guild.emojis}
-        await interacao.response.send_message(view=visual.so_os_botoes("menu", emojis), ephemeral=True)
+        await abrir(interacao)
 
 
 async def setup(bot):

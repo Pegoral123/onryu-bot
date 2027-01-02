@@ -1,8 +1,8 @@
 """Call na hora: entrou em "Criar call", nasce uma call da pessoa. Quando esvazia, ela some.
 
 O menu, o Bora e o SOS também abrem uma. Como aí a pessoa pode nem tá em call, ela espera vazia por uns minutos.
-No chat da call sai um botão pra mudar o nome e o limite. O dono também muda pela engrenagem do canal,
-e essa parte funciona até com o bot desligado.
+O nome e o limite mudam pelo /call, de qualquer canal, ou pelo botão no chat da call. O dono também muda pela
+engrenagem do canal, e essa parte funciona até com o bot desligado.
 Não usa banco de dados: o dono vai escrito no botão, e é por ele que o bot reconhece as calls quando religa.
 """
 import asyncio
@@ -12,13 +12,13 @@ import re
 from datetime import timedelta
 
 import discord
-from discord import ui
+from discord import app_commands, ui
 from discord.ext import commands, tasks
 
 import visual
 from montar import botoes, chave
 from recursos.apresentacao import e_membro
-from recursos.comum import achar, e_lideranca, separar_apelido, sem_parar
+from recursos.comum import achar, e_lideranca, emojis_de, limpo, separar_apelido, sem_parar
 
 ENTRADA = "Criar call"  # o canal onde se entra pra criar; quem vê ele tá no estrutura.py
 ICONE = "🔊"
@@ -47,42 +47,48 @@ def sobrou(call):
     return not call.members and discord.utils.utcnow() - call.created_at > timedelta(minutes=ESPERA)
 
 
+def cabem(limite):
+    return f"Cabem {limite} pessoas" if limite else "Sem limite de pessoas"
+
+
 def painel(nome, limite, dono_id):
-    pessoas = f"Cabem {limite} pessoas" if limite else "Sem limite de pessoas"
     return ui.LayoutView(timeout=None).add_item(ui.Container(
-        ui.TextDisplay(f"### {discord.utils.escape_markdown(nome)}\n"
-                       f"<@{dono_id}>, essa call é tua. {pessoas}, e ela some quando todo mundo sair."),
+        ui.TextDisplay(f"### {limpo(nome)}\n"
+                       f"<@{dono_id}>, essa call é tua. {cabem(limite)}, e ela some quando todo mundo sair.\n"
+                       "-# O `/call` edita ela de qualquer canal."),
         ui.ActionRow(Ajustar(dono_id)), accent_colour=visual.AMARELO))
 
 
-# ---------------------------------------------------------------- nome e limite
-class Ajustes(ui.Modal, title="Nome e limite da call"):
-    def __init__(self, calls, canal, dono_id):
+def pode_editar(membro, call, dono_id):
+    """Quem criou e a liderança. Se quem criou saiu, quem ficou na call também."""
+    dentro = {pessoa.id for pessoa in call.members}
+    return membro.id == dono_id or e_lideranca(membro) or dono_id not in dentro and membro.id in dentro
+
+
+# ---------------------------------------------------------------- editar
+class Editar(ui.Modal, title="Editar call"):
+    def __init__(self, calls, call):
         super().__init__()
-        self.calls, self.canal, self.dono_id = calls, canal, dono_id
-        self.nome = ui.TextInput(default=sem_icone(canal.name)[:40], max_length=40, placeholder="Ex.: Farm no banco")
+        self.calls, self.call = calls, call
+        self.nome = ui.TextInput(default=calls.nome_de(call)[:40], max_length=40, placeholder="Ex.: Farm no banco")
         self.limite = ui.Select(options=[
             discord.SelectOption(label=f"{n} pessoas" if n else "Sem limite", value=str(n),
-                                 default=n == canal.user_limit)
-            for n in sorted({0, canal.user_limit} | LIMITES)])
+                                 default=n == call.user_limit)
+            for n in sorted({0, call.user_limit} | LIMITES)])
         self.add_item(ui.Label(text="Nome da call", component=self.nome))
         self.add_item(ui.Label(text="Quantas pessoas cabem", component=self.limite))
 
     async def on_submit(self, interacao):
-        limite = int(self.limite.values[0])
-        nome = " ".join(self.nome.value.split()) or sem_icone(self.canal.name)
-        await interacao.response.edit_message(view=painel(nome, limite, self.dono_id))
-        with contextlib.suppress(discord.NotFound):  # a call acabou enquanto a pessoa preenchia
-            if limite != self.canal.user_limit:
-                await self.canal.edit(user_limit=limite, reason=f"Pedido de {interacao.user}")
-            if nome != sem_icone(self.canal.name) and not await self.calls.trocar_nome(self.canal, nome):
-                await interacao.followup.send("O nome novo entra sozinho em alguns minutos: o Discord só deixa "
-                                              "trocar 2 vezes a cada 10 minutos.", ephemeral=True)
+        await interacao.response.defer(ephemeral=True, thinking=True)
+        nome = " ".join(self.nome.value.split()) or self.calls.nome_de(self.call)
+        resposta = await self.calls.mudar(self.call, nome, int(self.limite.values[0]), interacao.user)
+        await interacao.followup.send(resposta, ephemeral=True)
 
 
 class Ajustar(ui.DynamicItem[ui.Button], template=MARCA):
+    """O botão no chat da call. O id do dono vai nele, e é por aí que o bot reconhece a call quando religa."""
     def __init__(self, dono_id):
-        super().__init__(ui.Button(label="Nome e limite", style=discord.ButtonStyle.primary,
+        super().__init__(ui.Button(label="Editar call", style=discord.ButtonStyle.primary,
                                    custom_id=f"onryu:call:{dono_id}"))
         self.dono_id = dono_id
 
@@ -90,18 +96,29 @@ class Ajustar(ui.DynamicItem[ui.Button], template=MARCA):
     async def from_custom_id(cls, interacao, item, achado):
         return cls(int(achado[1]))
 
-    async def interaction_check(self, interacao):
-        dentro = {membro.id for membro in interacao.channel.members}
-        herdou = self.dono_id not in dentro and interacao.user.id in dentro
-        if interacao.user.id == self.dono_id or herdou or e_lideranca(interacao.user):
-            return True
-        await interacao.response.send_message("Só quem criou a call muda isso. Se a pessoa sair, quem ficou pode.",
-                                              ephemeral=True)
-        return False
-
     async def callback(self, interacao):
-        calls = interacao.client.get_cog("Calls")
-        await interacao.response.send_modal(Ajustes(calls, interacao.channel, self.dono_id))
+        if pode_editar(interacao.user, interacao.channel, self.dono_id):
+            await interacao.response.send_modal(Editar(interacao.client.get_cog("Calls"), interacao.channel))
+        else:
+            await interacao.response.send_message(f"Essa call é de <@{self.dono_id}>. Se a pessoa sair, quem ficou "
+                                                  "pode editar.", ephemeral=True)
+
+
+async def editar(interacao):
+    """O /call e o botão do menu: edita a call em que a pessoa tá. Se não puder, a que ela abriu."""
+    membro, calls = interacao.user, interacao.client.get_cog("Calls")
+    atual = membro.voice and membro.voice.channel
+    for call in (atual, calls.call_de(membro)):
+        if call and call.id in calls.donos and pode_editar(membro, call, calls.donos[call.id]):
+            await interacao.response.send_modal(Editar(calls, call))
+            return
+    if atual and atual.id in calls.donos:
+        resposta = (f"A {atual.mention} é de <@{calls.donos[atual.id]}>. Se a pessoa sair, quem ficou pode editar. "
+                    "Quer uma tua? Clica aqui.")
+    else:
+        resposta = "Você não tem call automática aberta agora. Abre uma aqui e edita com o `/call`."
+    await interacao.response.send_message(resposta, ephemeral=True,
+                                          view=visual.atalhos(emojis_de(interacao.guild), visual.CRIAR_CALL))
 
 
 # ---------------------------------------------------------------- nascer e sumir
@@ -110,7 +127,7 @@ class Calls(commands.Cog):
         self.bot = bot
         self.donos = {}  # id da call -> id do dono. Só entra aqui o que o bot criou, e só isso ele apaga
         self.criando = set()
-        self.trocando = {}  # id da call -> troca de nome que o Discord tá segurando
+        self.trocando = {}  # id da call -> (nome novo, a troca), que o Discord pode segurar por uns minutos
 
     async def cog_load(self):
         self.bot.add_dynamic_items(Ajustar)
@@ -121,12 +138,28 @@ class Calls(commands.Cog):
     def entrada_de(self, servidor):
         return achar((c for c in servidor.voice_channels if c.id not in self.donos), ENTRADA)
 
+    def call_de(self, membro):
+        """A call que a pessoa abriu e ainda tá de pé."""
+        return next((c for c in membro.guild.voice_channels if self.donos.get(c.id) == membro.id), None)
+
+    def nome_na_fila(self, call):
+        """O nome novo que o Discord ainda tá segurando, ou None."""
+        nome, troca = self.trocando.get(call.id, (None, None))
+        return nome if troca and not troca.done() else None
+
+    def nome_de(self, call):
+        return self.nome_na_fila(call) or sem_icone(call.name)
+
+    def tirar_da_fila(self, call):
+        if call.id in self.trocando:
+            self.trocando.pop(call.id)[1].cancel()
+
     @commands.Cog.listener()
     async def on_ready(self):
         """Ligou, ou a internet caiu e voltou: arruma o que aconteceu enquanto isso."""
         for servidor in self.bot.guilds:
             for canal in servidor.voice_channels:
-                dono_id = await self.dono_da(canal)
+                _, dono_id = await self.achar_painel(canal)
                 if dono_id:
                     self.donos[canal.id] = dono_id
             entrada = self.entrada_de(servidor)
@@ -146,15 +179,15 @@ class Calls(commands.Cog):
                 with sem_parar("as calls vazias"):
                     await self.apagar(call)
 
-    async def dono_da(self, canal):
-        """Quem criou, se for uma call daqui. O chat só é lido se alguém tem permissão própria no canal."""
+    async def achar_painel(self, canal):
+        """(o painel, quem criou), se for uma call daqui. O chat só é lido se alguém tem permissão própria no canal."""
         if not any(p.manage_channels and not isinstance(alvo, discord.Role) for alvo, p in canal.overwrites.items()):
-            return None
+            return None, None
         async for mensagem in canal.history(limit=5, oldest_first=True):
             for custom_id in botoes(mensagem.components) if mensagem.author.id == self.bot.user.id else ():
                 if achado := re.fullmatch(MARCA, custom_id):
-                    return int(achado[1])
-        return None
+                    return mensagem, int(achado[1])
+        return None, None
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, membro, antes, depois):
@@ -209,8 +242,7 @@ class Calls(commands.Cog):
     async def apagar(self, call):
         if self.donos.pop(call.id, None) is None:
             return
-        if troca := self.trocando.pop(call.id, None):
-            troca.cancel()
+        self.tirar_da_fila(call)
         try:
             await call.delete(reason="Call vazia")
         except discord.NotFound:
@@ -218,18 +250,48 @@ class Calls(commands.Cog):
         except discord.HTTPException as erro:
             log.warning("Não apaguei a call vazia %s (%s).", call, erro)
 
+    async def mudar(self, call, nome, limite, quem):
+        """Faz o que a pessoa escolheu no formulário e devolve o que responder pra ela."""
+        self.tirar_da_fila(call)  # o nome do formulário vale mais que o da fila, e o limite não pode esperar por ele
+        try:
+            if limite != call.user_limit:
+                await call.edit(user_limit=limite, reason=f"Pedido de {quem}")
+            if nome != sem_icone(call.name):
+                await self.trocar_nome(call, nome)
+        except discord.NotFound:
+            return "Essa call já acabou."
+        except discord.HTTPException as erro:
+            log.warning("Não editei a call %s (%s). O cargo do bot precisa de 'Gerenciar canais' e 'Conectar'.",
+                        call, erro)
+            return ("O Discord não me deixou editar essa call. Quem cuida do servidor confere se o cargo do bot tem "
+                    "**Gerenciar canais** e **Conectar**.")
+        with contextlib.suppress(discord.HTTPException):
+            mensagem, dono_id = await self.achar_painel(call)
+            if mensagem:
+                await mensagem.edit(view=painel(nome, limite, dono_id))
+        if self.nome_na_fila(call):
+            return (f"{cabem(limite)}. Já o nome **{limpo(nome)}** entra sozinho em alguns minutos, porque o Discord "
+                    "só deixa trocar 2 vezes a cada 10 minutos.")
+        return f"Pronto, ficou assim: {call.mention}. {cabem(limite)}."
+
     async def trocar_nome(self, call, nome):
-        """Devolve False se o Discord segurou a troca. Aí ela fica na fila e entra quando ele liberar."""
-        if antiga := self.trocando.pop(call.id, None):
-            antiga.cancel()
-
+        """Se o Discord segurar a troca, ninguém fica esperando: ela fica na fila e entra quando ele liberar."""
         async def trocar():
-            with contextlib.suppress(discord.HTTPException):  # a call pode acabar antes da vez dela
+            try:
                 await call.edit(name=com_icone(nome), reason="Nome escolhido na call")
+            except discord.HTTPException as erro:  # devolve em vez de estourar: pode não ter mais ninguém esperando
+                return erro
 
-        troca = self.trocando[call.id] = asyncio.create_task(trocar())
+        troca = asyncio.create_task(trocar())
+        self.trocando[call.id] = nome, troca
         await asyncio.wait({troca}, timeout=5)
-        return troca.done()
+        erro = troca.result() if troca.done() and not troca.cancelled() else None
+        if erro:
+            raise erro
+
+    @app_commands.command(description="Edita a tua call automática: o nome e quantas pessoas cabem")
+    async def call(self, interacao: discord.Interaction):
+        await editar(interacao)
 
 
 async def abrir_pelo_menu(interacao):
@@ -238,18 +300,18 @@ async def abrir_pelo_menu(interacao):
         await interacao.response.send_message("Só quem já é do clã abre call.", ephemeral=True)
         return
     await interacao.response.defer(ephemeral=True, thinking=True)
-    call = next((c for c in interacao.guild.voice_channels if calls.donos.get(c.id) == membro.id), None)
-    if call:
+    if call := calls.call_de(membro):
         resposta = f"Você já tem uma aberta: {call.mention}."
     elif call := await calls.abrir(membro, f"Call de {separar_apelido(membro)[0]}"):
         if membro.voice and await calls.levar(membro, call):
-            resposta = f"Te levei pra {call.mention}. O nome e o limite mudam no chat dela."
+            resposta = f"Te levei pra {call.mention}."
         else:
-            resposta = (f"Tá aberta: {call.mention}. O nome e o limite mudam no chat dela. Se ninguém entrar em "
-                        f"{ESPERA} minutos, ela some.")
+            resposta = f"Tá aberta: {call.mention}. Se ninguém entrar em {ESPERA} minutos, ela some."
     else:
-        resposta = f"Não consegui abrir a call. Tenta entrar no canal {ENTRADA}."
-    await interacao.followup.send(resposta, ephemeral=True)
+        await interacao.followup.send(f"Não consegui abrir a call. Tenta entrar no canal {ENTRADA}.", ephemeral=True)
+        return
+    await interacao.followup.send(resposta, ephemeral=True,
+                                  view=visual.atalhos(emojis_de(interacao.guild), visual.EDITAR_CALL))
 
 
 async def setup(bot):

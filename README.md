@@ -12,13 +12,13 @@ Feito em Python com [discord.py](https://github.com/Rapptz/discord.py) e [Pillow
 
 Tudo fica a um clique, no menu fixado no #geral. O `/menu` abre os mesmos botões em qualquer canal.
 
-<p><img src="docs/menu.png" width="700" alt="Desenho do servidor: na lateral, o saldo do clã e a contagem do wipe; no #geral, o menu com oito botões e um convite do Bora"></p>
+<p><img src="docs/menu.png" width="700" alt="Desenho do servidor: na lateral, o saldo do clã e a contagem do wipe; no #geral, o menu com nove botões e um convite do Bora"></p>
 
 ### Recebe quem entra
 
 1. A pessoa entra no servidor, ganha o cargo **Recruta** e é chamada no #apresentação.
 2. Ela preenche a ficha com nick, ID do jogo, horário, anos de prisão no jogo e no que manda bem. O nick e o ID viram o apelido dela no servidor: `Kuro BR | 10482736`.
-3. Depois da apresentação em call, a liderança clica em **Já se apresentou em call**. A pessoa vira **Lutador**, os canais do clã abrem e a carteirinha dela sai no #geral, com a foto do Discord dentro do olho.
+3. Depois da apresentação em call, a liderança clica em **Já se apresentou em call**. A pessoa vira **Lutador**, os canais do clã abrem e a carteirinha dela sai no #geral, com a foto do Discord dentro do olho. Junto vão os primeiros passos, com atalhos para o menu e para os avisos.
 
 <p><img src="docs/carteirinha.png" width="600" alt="Carteirinha de exemplo: a foto dentro do olho, o nick, o ID do jogo, os anos de prisão, o horário e no que a pessoa manda bem"></p>
 
@@ -38,7 +38,7 @@ Venda errada pode ser cancelada por quem registrou ou pela liderança, que tamb�
 
 ### Conta o wipe e o saldo na lateral
 
-Dois canais travados no topo da lista mostram o saldo do clã e quanto falta para o wipe. A liderança copia uma vez o tempo do servidor que aparece no menu do jogo, e o bot faz a conta, atualiza os nomes e avisa um dia antes e na hora.
+Dois canais travados no topo da lista mostram o saldo do clã e quanto falta para o wipe. A liderança marca o dia em que o servidor do jogo começou e o dia em que ele termina. O bot acompanha pelo horário de Brasília: mostra em que dia o servidor está, atualiza os nomes e avisa um dia antes e na hora.
 
 ### Faz a chamada da reunião
 
@@ -52,7 +52,7 @@ O `/ranking` mostra quem tem mais anos de prisão no jogo, com a foto do primeir
 
 ### Abre call na hora
 
-Quem entra em **Criar call** ganha uma call com o próprio nome. Dá para trocar o nome e o limite de pessoas, e ela some quando esvazia.
+Quem entra em **Criar call** ganha uma call com o próprio nome, e ela some quando esvazia. O `/call` troca o nome e o limite de pessoas, de qualquer canal.
 
 ### Avisa quando o jogo atualiza
 
@@ -69,6 +69,7 @@ O `estrutura.py` descreve cargos, canais e permissões, e as pastas `textos/` e 
 | `/menu` | Os botões de tudo que o bot faz | Só quem digitou |
 | `/bora` | O convite para fechar um trio, com um recado opcional | Todo mundo, no #geral |
 | `/sos` | O pedido de defesa, com a call e o ID | O clã, no #ação |
+| `/call` | O formulário para editar a call que a pessoa criou | Só quem digitou |
 | `/caixa` | O saldo do clã, com os botões **Registrar venda** e **Mexer no saldo** | Só quem digitou |
 | `/ids` | O ID de cada membro no jogo, ou só o da pessoa escolhida | Só quem digitou |
 | `/ranking` | Quem tem mais anos de prisão, com o botão **Atualizar meus anos** | Todo mundo no canal |

@@ -11,7 +11,7 @@ from discord.ext import commands, tasks
 from montar import achar_placar
 from recursos import wipe
 from recursos.caixa import CANAL as CAIXA, ler_saldo
-from recursos.comum import achar, agora, com_ponto, sem_parar
+from recursos.comum import achar, agora, com_ponto, escrever_hora, sem_parar
 
 SALDO, WIPE = "Saldo", "Wipe"
 
@@ -22,8 +22,7 @@ def contagem(quando):
     dias = (quando.date() - agora().date()).days
     if dias > 1:
         return f"{WIPE} em {dias} dias"
-    minutos = f"{quando.minute:02}" if quando.minute else ""
-    return f"{WIPE} {'amanhã' if dias else 'hoje'}, {quando.hour}h{minutos}"
+    return f"{WIPE} {'amanhã' if dias else 'hoje'}, {escrever_hora(quando)}"
 
 
 async def escrever(servidor, qual, texto):
